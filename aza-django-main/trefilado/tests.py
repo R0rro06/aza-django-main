@@ -30,6 +30,7 @@ from openpyxl import load_workbook
 from aza_project import settings as proyecto_settings
 from aza_project.test_runner import SQLiteTestRunner
 from . import views
+from .email_backends import EmailDeliveryError, ResendEmailBackend
 from .models import Alerta, Auditoria, Inspeccion, IntentoLogin, Lote, MetricaCaptura, Receta, TokenRecuperacion, Usuario
 from .services import TurnstileVerificationError, cambiar_clave, enviar_correo, validar_turnstile
 
@@ -702,6 +703,7 @@ class AccesoAdministradorTests(TestCase):
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
     MOSTRAR_CODIGOS_EN_PANTALLA=False,
     PUBLIC_BASE_URL="https://portal.example.org",
+    RESEND_API_KEY="",
 )
 class RecuperacionClaveTests(TestCase):
     @classmethod
@@ -752,6 +754,47 @@ class RecuperacionClaveTests(TestCase):
         self._solicitar_recuperacion()
         correo.assert_called_once()
         self.assertFalse(TokenRecuperacion.objects.filter(usuario=self.usuario).exists())
+
+
+@override_settings(
+    EMAIL_BACKEND="trefilado.email_backends.ResendEmailBackend",
+    EMAIL_CONFIGURADO=True,
+    RESEND_API_KEY="re_prueba",
+    DEFAULT_FROM_EMAIL="AZA <no-reply@example.org>",
+)
+class ResendEmailBackendTests(SimpleTestCase):
+    @patch("trefilado.email_backends.urlopen")
+    def test_envia_correo_a_resend_con_autorizacion_y_cuerpo(self, urlopen):
+        respuesta = MagicMock()
+        respuesta.status = 200
+        respuesta.read.return_value = b'{"id":"email-prueba"}'
+        respuesta.__enter__.return_value = respuesta
+        urlopen.return_value = respuesta
+
+        enviado = enviar_correo(
+            "operador@example.org",
+            "Recuperación de contraseña AZA",
+            "Enlace de recuperación",
+        )
+
+        self.assertTrue(enviado)
+        solicitud = urlopen.call_args.args[0]
+        self.assertEqual(solicitud.full_url, "https://api.resend.com/emails")
+        self.assertEqual(solicitud.get_method(), "POST")
+        self.assertEqual(solicitud.get_header("Authorization"), "Bearer re_prueba")
+        self.assertEqual(json.loads(solicitud.data), {
+            "from": "AZA <no-reply@example.org>",
+            "to": ["operador@example.org"],
+            "subject": "Recuperación de contraseña AZA",
+            "text": "Enlace de recuperación",
+        })
+
+    @patch("trefilado.email_backends.urlopen", side_effect=OSError("conexión fallida"))
+    def test_error_de_resend_se_expone_como_error_de_entrega(self, _urlopen):
+        correo = mail.EmailMessage("Asunto", "Texto", "no-reply@example.org", ["usuario@example.org"])
+
+        with self.assertRaises(EmailDeliveryError):
+            ResendEmailBackend().send_messages([correo])
 
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", MOSTRAR_CODIGOS_EN_PANTALLA=False)
@@ -933,10 +976,27 @@ class ConfiguracionProduccionTests(SimpleTestCase):
         ])
         conexion.close.assert_called_once_with()
 
-    def test_produccion_arranca_sin_smtp_pero_deshabilita_el_envio(self):
+    def test_produccion_arranca_sin_proveedor_y_deshabilita_el_envio(self):
         config = self._cargar_settings({"DEBUG": "0", "SECRET_KEY": self.clave_produccion, "DATABASE_URL": self.url_postgresql})
         self.assertFalse(config["EMAIL_CONFIGURADO"])
         self.assertEqual(config["EMAIL_BACKEND"], "django.core.mail.backends.console.EmailBackend")
+
+    def test_produccion_configura_resend_con_api_key_y_remitente(self):
+        entorno = {
+            "DEBUG": "0",
+            "SECRET_KEY": self.clave_produccion,
+            "DATABASE_URL": self.url_postgresql,
+            "RESEND_API_KEY": "re_prueba",
+            "DEFAULT_FROM_EMAIL": "no-reply@example.org",
+        }
+
+        configuracion = self._cargar_settings(entorno)
+
+        self.assertTrue(configuracion["EMAIL_CONFIGURADO"])
+        self.assertEqual(
+            configuracion["EMAIL_BACKEND"],
+            "trefilado.email_backends.ResendEmailBackend",
+        )
 
     def test_produccion_rechaza_secret_key_ausente_o_trivial_sin_imprimirla(self):
         casos = {
@@ -978,7 +1038,7 @@ class ConfiguracionProduccionTests(SimpleTestCase):
 
     @override_settings(EMAIL_CONFIGURADO=False)
     @patch("trefilado.services.send_mail")
-    def test_correo_no_se_considera_enviado_sin_smtp(self, enviar):
+    def test_correo_no_se_considera_enviado_sin_proveedor(self, enviar):
         self.assertFalse(enviar_correo("admin@example.org", "OTP", "123456"))
         enviar.assert_not_called()
 

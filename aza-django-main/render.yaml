@@ -27,6 +27,8 @@ services:
         sync: false
       - key: DEFAULT_FROM_EMAIL
         sync: false
+      - key: RESEND_API_KEY
+        sync: false
       - key: API_TOKEN_CAPTURA
         sync: false
       - key: CF_TURNSTILE_SITE_KEY

@@ -1,10 +1,12 @@
 """Lógica de negocio reutilizable."""
 import ipaddress
 import json
+import logging
 import sqlite3
 import uuid
 from datetime import timedelta
 from pathlib import Path
+from smtplib import SMTPException
 from urllib.error import URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
@@ -13,7 +15,10 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.utils import timezone
 
+from .email_backends import EmailDeliveryError
 from .models import Auditoria, IntentoLogin, IpPermitida, Inspeccion, Parametro, Respaldo, Usuario
+
+logger = logging.getLogger(__name__)
 
 # nombre: (valor por defecto, descripción)
 PARAM_DEFAULTS = {
@@ -140,7 +145,11 @@ def cambiar_clave(usuario, nueva):
 def enviar_correo(destino, asunto, mensaje):
     if not destino or not getattr(settings, "EMAIL_CONFIGURADO", True):
         return False
-    return send_mail(asunto, mensaje, None, [destino], fail_silently=False)
+    try:
+        return bool(send_mail(asunto, mensaje, None, [destino], fail_silently=False))
+    except (EmailDeliveryError, SMTPException, OSError, TimeoutError):
+        logger.exception("No se pudo enviar el correo.")
+        return False
 
 
 # ---------------------------------------------------------------- lista blanca de IPs

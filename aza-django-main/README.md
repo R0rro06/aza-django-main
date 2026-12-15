@@ -120,11 +120,14 @@ configura `DEBUG=0` y `DB_SCHEMA=aza`.
 
 Al crear el servicio, ingrese `DATABASE_URL` con la cadena Session pooler de
 Supabase, el puerto 5432 y el usuario/clave de base de datos con permisos sobre
-el esquema `aza`. El servicio inicia sin SMTP, pero la recuperacion por correo queda deshabilitada
-hasta configurar `EMAIL_HOST`, `EMAIL_HOST_USER`,
-`EMAIL_HOST_PASSWORD` y `DEFAULT_FROM_EMAIL`. Render Free bloquea los puertos SMTP
-25, 465 y 587; use un proveedor con STARTTLS en un puerto permitido, por ejemplo
-2525, y ajuste `EMAIL_PORT` si corresponde.
+el esquema `aza`. Para habilitar la recuperacion por correo con Resend, verifique
+un dominio y una direccion remitente en Resend, cree una clave API y configure
+`RESEND_API_KEY` y `DEFAULT_FROM_EMAIL` como variables privadas en Render. El
+envio usa la API HTTPS de Resend. Tambien se admite SMTP autenticado como
+alternativa mediante `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` y
+`DEFAULT_FROM_EMAIL`; en Render Free, use STARTTLS en un puerto permitido como
+2525 y ajuste `EMAIL_PORT`. Sin un proveedor configurado, la recuperacion por
+correo queda deshabilitada.
 Si utiliza el endpoint de captura, ingrese un secreto aleatorio en
 `API_TOKEN_CAPTURA`; si se deja vacio, ese endpoint permanece deshabilitado.
 

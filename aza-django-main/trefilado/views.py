@@ -219,10 +219,11 @@ def recuperar(request):
             )
             ruta = reverse("recuperar_confirmar", args=[tok.token])
             enlace = f"{settings.PUBLIC_BASE_URL}{ruta}" if settings.PUBLIC_BASE_URL else request.build_absolute_uri(ruta)
-            try:
-                enviado = enviar_correo(usuario.email, "Recuperación de contraseña AZA", f"Use este enlace (vence en 30 minutos): {enlace}")
-            except Exception:
-                enviado = False
+            enviado = enviar_correo(
+                usuario.email,
+                "Recuperación de contraseña AZA",
+                f"Use este enlace (vence en 30 minutos): {enlace}",
+            )
             if enviado:
                 registrar_auditoria(usuario, "RECUPERACION_SOLICITADA", "Se generó un enlace temporal")
                 if getattr(settings, "MOSTRAR_CODIGOS_EN_PANTALLA", settings.DEBUG):

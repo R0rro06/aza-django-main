@@ -215,6 +215,7 @@ APP_VERSION = os.environ.get("APP_VERSION", "1.0.0")
 APP_AUTHOR = os.environ.get("APP_AUTHOR", "Equipo de desarrollo")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "").strip()
 
 if DEBUG:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
@@ -224,8 +225,15 @@ else:
     EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
     EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
     DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "")
-    EMAIL_CONFIGURADO = all(valor.strip() for valor in (EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, DEFAULT_FROM_EMAIL))
-    if EMAIL_CONFIGURADO:
+    resend_configurado = bool(RESEND_API_KEY and DEFAULT_FROM_EMAIL.strip())
+    smtp_configurado = all(
+        valor.strip()
+        for valor in (EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, DEFAULT_FROM_EMAIL)
+    )
+    EMAIL_CONFIGURADO = resend_configurado or smtp_configurado
+    if resend_configurado:
+        EMAIL_BACKEND = "trefilado.email_backends.ResendEmailBackend"
+    elif smtp_configurado:
         EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
         try:
             EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
@@ -236,8 +244,7 @@ else:
         EMAIL_USE_TLS = True
         EMAIL_TIMEOUT = 10
     else:
-        # Deja disponible la pagina mientras se configura SMTP; el envio de
-        # La recuperacion por correo permanece deshabilitada hasta tener credenciales.
+        # Mantiene disponible la pagina mientras se configura un proveedor de correo.
         EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 # Sin token configurado, la API de captura queda deshabilitada.
