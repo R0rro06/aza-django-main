@@ -34,6 +34,36 @@ from .models import Alerta, Auditoria, Inspeccion, Lote, MetricaCaptura, Receta,
 from .services import cambiar_clave, enviar_correo
 
 
+def post_login_con_captcha(client, username, password):
+    client.get(reverse("login"))
+    respuesta = client.session["login_captcha_answer"]
+    return client.post(reverse("login"), {
+        "username": username,
+        "password": password,
+        "captcha_respuesta": respuesta,
+    })
+
+
+class PlantillasBaseTests(TestCase):
+    def test_login_y_recuperacion_renderizan_sus_bloques_publicos(self):
+        login = self.client.get(reverse("login"))
+        recuperacion = self.client.get(reverse("recuperar"))
+
+        self.assertEqual(login.status_code, 200)
+        self.assertContains(login, "Verificación de seguridad")
+        self.assertEqual(recuperacion.status_code, 200)
+        self.assertContains(recuperacion, "Recuperar contraseña")
+
+    def test_acerca_de_se_renderiza_con_y_sin_sesion(self):
+        anonimo = self.client.get(reverse("acerca_de"))
+        self.assertContains(anonimo, "Acerca de esta aplicación")
+
+        usuario = Usuario.objects.create_user(username="plantilla", password="ClaveSegura9")
+        self.client.force_login(usuario)
+        autenticado = self.client.get(reverse("acerca_de"))
+        self.assertContains(autenticado, "Acerca de esta aplicación")
+
+
 class CorreccionInformeTests(TestCase):
     def test_cambiar_clave_acepta_usuario_lazy_de_django(self):
         usuario = Usuario.objects.create_user(username="clave_lazy", password="ClaveOriginal9")
@@ -113,7 +143,7 @@ class ImportacionMetricasTests(TestCase):
             self.assertEqual(MetricaCaptura.objects.get(archivo_origen=nombre).exit_angle_deg, 320.0)
 
         supervisor = Usuario.objects.create_user(username="supervisor", password="Clave1234", rol=Usuario.Rol.SUPERVISOR)
-        respuesta = self.client.post(reverse("login"), {"username": supervisor.username, "password": "Clave1234"})
+        respuesta = post_login_con_captcha(self.client, supervisor.username, "Clave1234")
         self.assertRedirects(respuesta, reverse("home"), fetch_redirect_response=False)
         respuesta = self.client.get("/supervisor/dashboard/")
         self.assertEqual(respuesta.status_code, 200)
@@ -421,7 +451,7 @@ class AccesoAdministradorTests(TestCase):
         )
 
     def _login(self):
-        return self.client.post(reverse("login"), {"username": "usuario_aza", "password": "ClaveSegura9"})
+        return post_login_con_captcha(self.client, "usuario_aza", "ClaveSegura9")
 
     def test_administrador_ingresa_solo_con_usuario_y_contrasena(self):
         usuario = self._crear_usuario(Usuario.Rol.ADMINISTRADOR)
@@ -511,15 +541,11 @@ class InvalidacionCredencialesTests(TestCase):
 
     def setUp(self):
         self.gestion = Client()
-        respuesta = self.gestion.post(reverse("login"), {
-            "username": self.administrador.username, "password": "ClaveGestion8",
-        })
+        respuesta = post_login_con_captcha(self.gestion, self.administrador.username, "ClaveGestion8")
         self.assertRedirects(respuesta, reverse("home"), fetch_redirect_response=False)
 
     def _iniciar_sesion_objetivo(self):
-        respuesta = self.client.post(reverse("login"), {
-            "username": self.usuario.username, "password": "ClaveOriginal9",
-        })
+        respuesta = post_login_con_captcha(self.client, self.usuario.username, "ClaveOriginal9")
         self.assertRedirects(respuesta, reverse("home"), fetch_redirect_response=False)
         return self.client.session.session_key
 

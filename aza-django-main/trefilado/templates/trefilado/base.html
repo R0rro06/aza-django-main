@@ -8,8 +8,8 @@
   <link rel="stylesheet" href="{% static 'trefilado/app.css' %}">
 </head>
 <body>
-{% if user.is_authenticated %}
 {% with u=request.resolver_match.url_name %}
+{% if user.is_authenticated %}
 <div class="layout">
   <nav class="menu">
     <div class="logo"><img src="{% static 'trefilado/logo_aza.png' %}" alt="AZA Acero Sostenible"></div>
@@ -47,12 +47,6 @@
     </div>
   </nav>
   <main class="contenido">
-    {% include 'trefilado/_mensajes.html' %}
-    {% block contenido %}{% endblock %}
-    <footer class="pie-app">Aceros AZA · Monitoreo de trefilado · Versión {{ app_version }} · {{ app_author }}</footer>
-  </main>
-</div>
-{% endwith %}
 {% else %}
   <div class="acceso">
     <aside class="acceso-panel">
@@ -68,14 +62,21 @@
     </aside>
     <section class="acceso-form">
       <div class="solo">
-        {% include 'trefilado/_mensajes.html' %}
-        {% block contenido %}{% endblock %}
-        {% block publico %}{% endblock %}
+{% endif %}
+    {% include 'trefilado/_mensajes.html' %}
+    {% block contenido %}{% endblock %}
+    {% block publico %}{% endblock %}
+{% if user.is_authenticated %}
+    <footer class="pie-app">Aceros AZA · Monitoreo de trefilado · Versión {{ app_version }} · {{ app_author }}</footer>
+  </main>
+</div>
+{% else %}
       </div>
       <footer class="pie-acceso">© Aceros AZA · Acero Sostenible · Uso exclusivo de personal autorizado<br>Versión {{ app_version }} · {{ app_author }} · <a href="{% url 'acerca_de' %}">Acerca de</a></footer>
     </section>
   </div>
 {% endif %}
+{% endwith %}
 <script src="{% static 'trefilado/app.js' %}"></script>
 </body>
 </html>
