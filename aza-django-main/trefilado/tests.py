@@ -36,23 +36,37 @@ from .services import cambiar_clave, enviar_correo
 
 def post_login_con_captcha(client, username, password):
     client.get(reverse("login"))
-    respuesta = client.session["login_captcha_answer"]
-    return client.post(reverse("login"), {
+    datos = {
         "username": username,
         "password": password,
-        "captcha_respuesta": respuesta,
-    })
+    }
+    respuesta = client.session.get("login_captcha_answer")
+    if respuesta is not None:
+        datos["captcha_respuesta"] = respuesta
+    return client.post(reverse("login"), datos)
 
 
 class PlantillasBaseTests(TestCase):
-    def test_login_y_recuperacion_renderizan_sus_bloques_publicos(self):
+    def test_login_sin_fallos_no_muestra_captcha_y_recuperacion_renderiza(self):
         login = self.client.get(reverse("login"))
         recuperacion = self.client.get(reverse("recuperar"))
 
         self.assertEqual(login.status_code, 200)
-        self.assertContains(login, "Verificación de seguridad")
+        self.assertNotContains(login, "Verificación de seguridad")
         self.assertEqual(recuperacion.status_code, 200)
         self.assertContains(recuperacion, "Recuperar contraseña")
+
+    def test_captcha_aparece_despues_de_dos_fallos_de_credenciales(self):
+        self.client.get(reverse("login"))
+        for _ in range(2):
+            respuesta = self.client.post(reverse("login"), {
+                "username": "usuario_inexistente",
+                "password": "ClaveErronea9",
+            })
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, "Verificación de seguridad")
+        self.assertContains(respuesta, 'name="captcha_respuesta"')
 
     def test_acerca_de_se_renderiza_con_y_sin_sesion(self):
         anonimo = self.client.get(reverse("acerca_de"))

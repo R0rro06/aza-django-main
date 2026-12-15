@@ -18,6 +18,11 @@ class LoginForm(forms.Form):
     password = forms.CharField(label="Contraseña", widget=forms.PasswordInput)
     captcha_respuesta = forms.CharField(label="Verificación CAPTCHA", max_length=3)
 
+    def __init__(self, *args, captcha_requerido=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not captcha_requerido:
+            self.fields.pop("captcha_respuesta")
+
 
 class RecuperarForm(forms.Form):
     identificador = forms.CharField(label="Nombre de usuario o correo registrado", max_length=150)

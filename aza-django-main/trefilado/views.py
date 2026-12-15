@@ -44,6 +44,7 @@ from .services import (
 OP = Usuario.Rol.OPERADOR
 SUP = Usuario.Rol.SUPERVISOR
 ADM = Usuario.Rol.ADMINISTRADOR
+INTENTOS_ANTES_DE_CAPTCHA = 2
 
 
 # =====================================================================================
@@ -81,34 +82,72 @@ def _nueva_pregunta_captcha(request):
     return f"{a} + {b} = ?"
 
 
-def _mostrar_login(request, form):
+def _captcha_requerido(username):
+    if not username:
+        return False
+    ventana = get_param("login_ip_ventana_min")
+    intentos = IntentoLogin.objects.filter(
+        username=username,
+        motivo__in=("credenciales", "captcha"),
+        fecha_hora__gte=timezone.now() - timedelta(minutes=ventana),
+    ).count()
+    return intentos >= INTENTOS_ANTES_DE_CAPTCHA
+
+
+def _mostrar_login(request, form, username=""):
+    captcha_requerido = _captcha_requerido(username)
+    if captcha_requerido != ("captcha_respuesta" in form.fields):
+        form = LoginForm(
+            request.POST or None,
+            initial={"username": username},
+            captcha_requerido=captcha_requerido,
+        )
+    if username:
+        request.session["login_username"] = username
+    pregunta = _nueva_pregunta_captcha(request) if captcha_requerido else None
+    if not captcha_requerido:
+        request.session.pop("login_captcha_answer", None)
     return render(request, "trefilado/login.html", {
         "form": form,
-        "captcha_pregunta": _nueva_pregunta_captcha(request),
+        "captcha_pregunta": pregunta,
     })
 
 
 def login_view(request):
     if request.user.is_authenticated:
         return redirect("home")
-    form = LoginForm(request.POST or None)
+    username_inicial = (
+        request.POST.get("username", "").strip()
+        if request.method == "POST"
+        else request.session.get("login_username", "")
+    )
+    captcha_requerido = _captcha_requerido(username_inicial)
+    form = LoginForm(
+        request.POST or None,
+        initial={"username": username_inicial},
+        captcha_requerido=captcha_requerido,
+    )
     if request.method == "POST":
         if not form.is_valid():
-            return _mostrar_login(request, form)
+            return _mostrar_login(request, form, username_inicial)
 
         username = form.cleaned_data["username"].strip()
         password = form.cleaned_data["password"]
         ip = obtener_ip(request)
-        respuesta = form.cleaned_data["captcha_respuesta"].strip()
-        esperado = request.session.pop("login_captcha_answer", None)
-        if not esperado or not secrets.compare_digest(respuesta, esperado):
-            registrar_fallo_login(username, ip, "captcha")
-            messages.error(request, "La verificación CAPTCHA no es correcta. Intente nuevamente.")
-            return _mostrar_login(request, form)
+        request.session["login_username"] = username
+        if captcha_requerido:
+            respuesta = form.cleaned_data["captcha_respuesta"].strip()
+            esperado = request.session.pop("login_captcha_answer", None)
+            if not esperado or not secrets.compare_digest(respuesta, esperado):
+                registrar_fallo_login(username, ip, "captcha")
+                messages.error(request, "La verificación CAPTCHA no es correcta. Intente nuevamente.")
+                return _mostrar_login(request, form, username)
+        else:
+            request.session.pop("login_captcha_answer", None)
 
         if login_ip_bloqueada(ip):
             messages.error(request, "Se alcanzó el límite temporal de intentos desde esta dirección IP. Intente más tarde.")
-            return _mostrar_login(request, form)
+            return _mostrar_login(request, form, username)
 
         if login_bloqueado(username):
             IntentoLogin.objects.create(username=username, ip=ip, exitoso=False, motivo="bloqueado")
@@ -116,27 +155,29 @@ def login_view(request):
                 request,
                 f"Acceso bloqueado temporalmente por intentos fallidos. Intente de nuevo en {get_param('login_bloqueo_min')} minutos.",
             )
-            return _mostrar_login(request, form)
+            return _mostrar_login(request, form, username)
 
         candidato = Usuario.objects.filter(username=username).first()
         if candidato and not candidato.is_active and candidato.check_password(password):
             IntentoLogin.objects.create(username=username, ip=ip, exitoso=False, motivo="desactivado")
             messages.error(request, "Su usuario está desactivado. Contacte al Administrador.")
-            return _mostrar_login(request, form)
+            return _mostrar_login(request, form, username)
 
         usuario = authenticate(request, username=username, password=password)
         if usuario is None:
             registrar_fallo_login(username, ip, "credenciales")
             messages.error(request, "Usuario o contraseña incorrectos.")
-            return _mostrar_login(request, form)
+            return _mostrar_login(request, form, username)
 
         if usuario.rol == OP and not ip_en_lista_blanca(ip):
             IntentoLogin.objects.create(username=username, ip=ip, exitoso=False, motivo="ip_no_autorizada")
             messages.error(request, "Acceso no permitido desde esta dirección IP. Los Operadores solo pueden ingresar desde la red de la planta.")
-            return _mostrar_login(request, form)
+            return _mostrar_login(request, form, username)
 
+        request.session.pop("login_username", None)
+        request.session.pop("login_captcha_answer", None)
         return _finalizar_login(request, usuario, ip)
-    return _mostrar_login(request, form)
+    return _mostrar_login(request, form, username_inicial)
 
 
 
