@@ -669,9 +669,15 @@ def metrica_detalle(request, pk):
 @rol_requerido(OP, SUP, ADM)
 def metrica_diagnostico(request, pk):
     metrica = get_object_or_404(MetricaCaptura, pk=pk)
-    if not metrica.imagen_diagnostico:
+    if metrica.imagen_diagnostico:
+        imagen = metrica.imagen_diagnostico
+        tipo_contenido = "image/png"
+    elif metrica.imagen_muestra:
+        imagen = metrica.imagen_muestra
+        tipo_contenido = "image/bmp"
+    else:
         raise Http404("Esta captura no tiene una imagen de diagnóstico importada.")
-    return FileResponse(metrica.imagen_diagnostico.open("rb"), content_type="image/png")
+    return FileResponse(imagen.open("rb"), content_type=tipo_contenido)
 
 
 def _svg_tendencia(valores, lim_min=None, lim_max=None, objetivo=None):

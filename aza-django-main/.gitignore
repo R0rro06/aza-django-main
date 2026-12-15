@@ -7,6 +7,9 @@ media/*
 !media/diagnosticos/
 media/diagnosticos/*
 !media/diagnosticos/*.png
+!media/fotogramas/
+media/fotogramas/*
+!media/fotogramas/2026-07-15_trigger_0876_20260715_121243_frame_001.bmp
 .env
 METRICAS_CONSOLIDADAS/
 METRICAS_CONSOLIDADAS.zip

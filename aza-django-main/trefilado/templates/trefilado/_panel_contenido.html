@@ -4,10 +4,11 @@
   <p class="pie-tabla">La vista se actualiza cuando ingresa una captura nueva. Sirve de apoyo al operador y no modifica el proceso.</p>
   <div class="vista-dual">
     <div class="captura-visual">
-      {% if ultima_captura.imagen_diagnostico %}
+      {% if ultima_captura.imagen_diagnostico or ultima_captura.imagen_muestra %}
       <a href="{% url 'metrica_diagnostico' ultima_captura.pk %}" target="_blank" rel="noopener">
-        <img src="{% url 'metrica_diagnostico' ultima_captura.pk %}" alt="Imagen del análisis del alambrón, Trigger {{ ultima_captura.trigger }}">
+        <img src="{% url 'metrica_diagnostico' ultima_captura.pk %}" alt="{% if ultima_captura.imagen_diagnostico %}Imagen del análisis{% else %}Fotograma original, sin diagnóstico{% endif %} del alambrón, Trigger {{ ultima_captura.trigger }}">
       </a>
+      {% if not ultima_captura.imagen_diagnostico %}<p class="pie-tabla">Se muestra el fotograma original; no se generó la imagen del análisis.</p>{% endif %}
       {% else %}
       <div class="imagen-pendiente">Imagen de diagnóstico pendiente de importar desde el archivo de resultados.</div>
       {% endif %}

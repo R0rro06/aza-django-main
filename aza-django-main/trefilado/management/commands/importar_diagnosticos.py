@@ -23,6 +23,10 @@ PATRON_PNG_LOCAL = re.compile(
     r"(?P<fecha>\d{4}-\d{2}-\d{2})_trigger_(?P<trigger>\d+)_(?P<marca>\d{8}_\d{6})\.png$",
     re.IGNORECASE,
 )
+PATRON_BMP_LOCAL = re.compile(
+    r"(?P<fecha>\d{4}-\d{2}-\d{2})_trigger_(?P<trigger>\d+)_(?P<marca>\d{8}_\d{6})_frame_(?P<frame>\d+)\.bmp$",
+    re.IGNORECASE,
+)
 
 
 def _tamano_zip64(extra, comprimido, original):
@@ -238,7 +242,66 @@ class Command(BaseCommand):
             metrica.imagen_diagnostico.save(nombre_guardado, ContentFile(contenido), save=True)
             png_importados += 1
 
+        frames_importados, frames_existentes, frames_sin_metrica, frames_invalidos = (
+            self._vincular_fotogramas_locales(origen.parent / "fotogramas", metricas_por_clave)
+        )
         self.stdout.write(self.style.SUCCESS(
             f"PNG de diagnóstico: {png_importados} nuevos; ya existentes: {png_existentes}; "
-            f"sin métrica: {png_sin_metrica}; inválidos: {imagenes_invalidas}."
+            f"sin métrica: {png_sin_metrica}; inválidos: {imagenes_invalidas}. "
+            f"Fotogramas de muestra: {frames_importados} nuevos; ya existentes: {frames_existentes}; "
+            f"sin métrica: {frames_sin_metrica}; inválidos: {frames_invalidos}."
         ))
+
+    def _vincular_fotogramas_locales(self, carpeta, metricas_por_clave):
+        if not carpeta.is_dir():
+            return 0, 0, 0, 0
+
+        importados = 0
+        existentes = 0
+        sin_metrica = 0
+        invalidos = 0
+        for archivo in sorted(carpeta.glob("*.bmp")):
+            datos = PATRON_BMP_LOCAL.fullmatch(archivo.name)
+            if not datos:
+                sin_metrica += 1
+                self.stderr.write(f"Se omite fotograma con nombre no reconocido: {archivo.name}")
+                continue
+
+            clave = (datos["fecha"], int(datos["trigger"]), datos["marca"])
+            metrica = metricas_por_clave.get(clave)
+            frame_esperado = None
+            if metrica:
+                frame_esperado = (
+                    metrica.angle_frame if metrica.angle_frame is not None else metrica.first_exit_frame
+                )
+            if metrica is None or frame_esperado != int(datos["frame"]):
+                sin_metrica += 1
+                continue
+            if _campo_disponible(metrica.imagen_muestra):
+                existentes += 1
+                continue
+
+            with archivo.open("rb") as imagen:
+                cabecera = imagen.read(26)
+            if (
+                len(cabecera) < 26
+                or cabecera[:2] != b"BM"
+                or struct.unpack_from("<I", cabecera, 2)[0] != archivo.stat().st_size
+            ):
+                invalidos += 1
+                self.stderr.write(f"Se omite fotograma BMP inválido: {archivo.name}")
+                continue
+
+            nombre_guardado = f"fotogramas/{archivo.name}"
+            try:
+                ruta_guardada = Path(metrica.imagen_muestra.storage.path(nombre_guardado)).resolve()
+            except NotImplementedError:
+                ruta_guardada = None
+            if ruta_guardada == archivo.resolve():
+                metrica.imagen_muestra.name = nombre_guardado
+                metrica.save(update_fields=["imagen_muestra"])
+            else:
+                metrica.imagen_muestra.save(archivo.name, ContentFile(archivo.read_bytes()), save=True)
+            importados += 1
+
+        return importados, existentes, sin_metrica, invalidos

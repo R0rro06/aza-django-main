@@ -4,8 +4,14 @@
 <h2>Captura Trigger {{ metrica.trigger }}</h2>
 <p>Datos originales de <span class="mono">{{ metrica.archivo_origen }}</span>.</p>
 <p><strong>Código de trazabilidad:</strong> <span class="mono">{{ metrica.codigo_informativo }}</span></p>
-{% if metrica.imagen_diagnostico %}
-<div class="tarjeta"><h3>Imagen del análisis</h3><img class="diagnostico-detalle" src="{% url 'metrica_diagnostico' metrica.pk %}" alt="Imagen de diagnóstico del Trigger {{ metrica.trigger }}"></div>
+{% if metrica.imagen_diagnostico or metrica.imagen_muestra %}
+<div class="tarjeta">
+  {% if metrica.imagen_diagnostico %}<h3>Imagen del análisis</h3>
+  <img class="diagnostico-detalle" src="{% url 'metrica_diagnostico' metrica.pk %}" alt="Imagen de diagnóstico del Trigger {{ metrica.trigger }}">
+  {% else %}<h3>Fotograma original (sin diagnóstico disponible)</h3>
+  <img class="diagnostico-detalle" src="{% url 'metrica_diagnostico' metrica.pk %}" alt="Fotograma original del Trigger {{ metrica.trigger }}">
+  {% endif %}
+</div>
 {% endif %}
 <div class="tarjeta">
   <table>
@@ -48,6 +54,6 @@
   {% endif %}
 </div>
 {% endif %}
-{% if not metrica.imagen_diagnostico %}<p class="pie-tabla">La ruta original del diagnóstico pertenece al equipo que generó el JSON. Importe el ZIP de resultados para mostrar la imagen asociada.</p>{% endif %}
+{% if not metrica.imagen_diagnostico and not metrica.imagen_muestra %}<p class="pie-tabla">La ruta original del diagnóstico pertenece al equipo que generó el JSON. Importe el ZIP de resultados para mostrar la imagen asociada.</p>{% endif %}
 <a class="boton sec" href="javascript:history.back()">Volver</a>
 {% endblock %}

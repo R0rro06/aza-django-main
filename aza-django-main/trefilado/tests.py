@@ -233,6 +233,48 @@ class ImportacionMetricasTests(TestCase):
                 with metrica.imagen_diagnostico.open("rb") as imagen:
                     self.assertEqual(imagen.read(), contenido_png)
 
+    def test_fotograma_local_se_vincula_y_se_sirve_como_respaldo_bmp(self):
+        with TemporaryDirectory() as datos, TemporaryDirectory() as media:
+            datos_captura = captura(313.7)
+            datos_captura["angle_frame"] = 1
+            nombre_json = self._guardar(datos, 1, datos_captura)
+            call_command("importar_metricas", source=Path(datos), stdout=StringIO())
+            ruta_diagnosticos = Path(media) / "diagnosticos"
+            ruta_diagnosticos.mkdir()
+            nombre_png = nombre_json.replace("_Trigger_", "_trigger_").replace("_metricas.json", ".png")
+            (ruta_diagnosticos / nombre_png).write_bytes(b"")
+
+            ruta_fotogramas = Path(media) / "fotogramas"
+            ruta_fotogramas.mkdir()
+            nombre_bmp = nombre_png[:-4] + "_frame_001.bmp"
+            contenido_bmp = b"BM" + (26).to_bytes(4, "little") + b"\0" * 20
+            ruta_bmp = ruta_fotogramas / nombre_bmp
+            ruta_bmp.write_bytes(contenido_bmp)
+
+            with override_settings(MEDIA_ROOT=Path(media)):
+                call_command(
+                    "importar_diagnosticos",
+                    source=ruta_diagnosticos,
+                    stdout=StringIO(),
+                )
+                metrica = MetricaCaptura.objects.get(archivo_origen=nombre_json)
+                self.assertEqual(metrica.imagen_muestra.name, f"fotogramas/{nombre_bmp}")
+
+                operador = Usuario.objects.create_user(
+                    username="operador_fotograma",
+                    password="ClaveSegura9",
+                    rol=Usuario.Rol.OPERADOR,
+                )
+                self.client.force_login(operador)
+                sesion = self.client.session
+                sesion["auth_version"] = str(operador.version_seguridad)
+                sesion.save()
+                respuesta = self.client.get(reverse("metrica_diagnostico", args=[metrica.pk]))
+
+            self.assertEqual(respuesta.status_code, 200)
+            self.assertEqual(respuesta["Content-Type"], "image/bmp")
+            self.assertEqual(b"".join(respuesta.streaming_content), contenido_bmp)
+
     def test_importacion_mixta_conserva_identidad_y_agrupa_escrituras(self):
         with TemporaryDirectory() as carpeta:
             nombre = self._guardar(carpeta, 1, captura(313.7))

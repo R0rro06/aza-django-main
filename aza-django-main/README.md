@@ -70,7 +70,7 @@ Los 859 PNG de diagnóstico están incluidos en `media/diagnosticos/`. El arranq
 python manage.py importar_diagnosticos --source media\diagnosticos
 ```
 
-El repositorio incluye únicamente los PNG de diagnóstico; los demás archivos de `media/` siguen ignorados. La vista que entrega cada imagen requiere autenticación y autorización.
+El repositorio incluye únicamente los PNG de diagnóstico y el fotograma BMP usado como respaldo para una captura cuyo PNG original está vacío; los demás archivos de `media/` siguen ignorados. Las imágenes se entregan solo mediante vistas con autenticación y autorización.
 
 En [SQL Editor de Letterboxd](https://supabase.com/dashboard/project/hxgewarawsnhttcxpnhw/sql/new),
 consulte las capturas con el nombre completo del esquema:
