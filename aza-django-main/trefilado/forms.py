@@ -195,6 +195,23 @@ class HistorialFiltroForm(FiltroFechasMixin):
     )
 
 
+class SimuladorInspeccionForm(forms.Form):
+    receta = forms.ModelChoiceField(
+        label="Receta",
+        queryset=Receta.objects.all(),
+        required=False,
+        empty_label="Sin receta",
+        help_text="Puede elegir una receta inactiva para comprobar el resultado sin receta vigente.",
+    )
+    angulo = forms.FloatField(label="Ángulo medido (°)")
+
+    def clean_angulo(self):
+        angulo = self.cleaned_data["angulo"]
+        if not math.isfinite(angulo):
+            raise forms.ValidationError("El ángulo debe ser un número finito.")
+        return angulo
+
+
 class AuditoriaFiltroForm(FiltroFechasMixin):
     usuario = forms.ModelChoiceField(label="Usuario", queryset=Usuario.objects.all(), required=False)
     accion = forms.CharField(label="Tipo de acción", required=False)

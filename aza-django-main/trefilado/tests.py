@@ -69,6 +69,77 @@ class PlantillasBaseTests(TestCase):
         self.assertContains(autenticado, "Acerca de esta aplicación")
 
 
+class SimuladorInspeccionesTests(TestCase):
+    def setUp(self):
+        self.receta = Receta.objects.create(
+            nombre="Receta simulador",
+            espesor=1.0,
+            materialidad="Acero",
+            limite_min=10,
+            limite_max=20,
+        )
+        self.receta_inactiva = Receta.objects.create(
+            nombre="Receta inactiva",
+            espesor=1.0,
+            materialidad="Acero",
+            limite_min=10,
+            limite_max=20,
+            vigente=False,
+        )
+
+    def _ingresar(self, rol):
+        usuario = Usuario.objects.create_user(
+            username=f"simulador_{rol.lower()}",
+            password="ClaveSegura9",
+            rol=rol,
+        )
+        self.client.force_login(usuario)
+        sesion = self.client.session
+        sesion["auth_version"] = str(usuario.version_seguridad)
+        sesion.save()
+
+    def test_supervisor_y_administrador_pueden_simular_sin_persistir(self):
+        for rol in (Usuario.Rol.SUPERVISOR, Usuario.Rol.ADMINISTRADOR):
+            with self.subTest(rol=rol):
+                self._ingresar(rol)
+                respuesta = self.client.post(reverse("simulador_inspecciones"), {
+                    "receta": self.receta.pk,
+                    "angulo": "15",
+                })
+
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertContains(respuesta, "Aprobado")
+                self.assertContains(respuesta, "no se modificaron datos reales")
+                self.assertEqual(Inspeccion.objects.count(), 0)
+                self.assertEqual(Alerta.objects.count(), 0)
+                self.client.logout()
+
+    def test_simulador_clasifica_rechazo_y_receta_no_vigente(self):
+        self._ingresar(Usuario.Rol.SUPERVISOR)
+
+        rechazado = self.client.post(reverse("simulador_inspecciones"), {
+            "receta": self.receta.pk,
+            "angulo": "25",
+        })
+        sin_receta_vigente = self.client.post(reverse("simulador_inspecciones"), {
+            "receta": self.receta_inactiva.pk,
+            "angulo": "15",
+        })
+
+        self.assertContains(rechazado, "Rechazado")
+        self.assertContains(sin_receta_vigente, "Sin receta")
+        self.assertEqual(Inspeccion.objects.count(), 0)
+        self.assertEqual(Alerta.objects.count(), 0)
+
+    def test_operador_no_puede_acceder_al_simulador(self):
+        self._ingresar(Usuario.Rol.OPERADOR)
+
+        respuesta = self.client.get(reverse("simulador_inspecciones"))
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(respuesta["Location"], reverse("home"))
+
+
 @override_settings(
     CF_TURNSTILE_ENABLED=True,
     CF_TURNSTILE_SITE_KEY="site-key-prueba",

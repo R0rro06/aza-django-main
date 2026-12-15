@@ -22,6 +22,7 @@
       <div class="grupo">Supervisión</div>
       <a href="{% url 'dashboard' %}" {% if u == 'dashboard' %}class="activo"{% endif %}>Métricas reales</a>
       <a href="{% url 'historial' %}" {% if u == 'historial' %}class="activo"{% endif %}>Histórico de capturas</a>
+      <a href="{% url 'simulador_inspecciones' %}" {% if u == 'simulador_inspecciones' %}class="activo"{% endif %}>Simulador de inspecciones</a>
       <a href="{% url 'lotes' %}" {% if u == 'lotes' or u == 'lote_nuevo' or u == 'lote_editar' %}class="activo"{% endif %}>Lotes de producción</a>
       <a href="{% url 'operadores_seguridad' %}" {% if u == 'operadores_seguridad' %}class="activo"{% endif %}>Habilitar operadores</a>
       <a href="{% url 'auditoria' %}" {% if u == 'auditoria' %}class="activo"{% endif %}>Registro de auditoría</a>
@@ -31,6 +32,7 @@
       <a href="{% url 'panel' %}" {% if u == 'panel' %}class="activo"{% endif %}>Inspecciones del operador</a>
       <a href="{% url 'dashboard' %}" {% if u == 'dashboard' %}class="activo"{% endif %}>Métricas reales</a>
       <a href="{% url 'historial' %}" {% if u == 'historial' %}class="activo"{% endif %}>Histórico de capturas</a>
+      <a href="{% url 'simulador_inspecciones' %}" {% if u == 'simulador_inspecciones' %}class="activo"{% endif %}>Simulador de inspecciones</a>
       <a href="{% url 'auditoria' %}" {% if u == 'auditoria' %}class="activo"{% endif %}>Registro de auditoría</a>
       <div class="grupo">Administración</div>
       <a href="{% url 'usuarios' %}" {% if u == 'usuarios' or u == 'usuario_nuevo' or u == 'usuario_editar' %}class="activo"{% endif %}>Usuarios y roles</a>

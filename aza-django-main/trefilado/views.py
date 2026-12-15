@@ -30,7 +30,7 @@ from openpyxl import Workbook
 from .decorators import rol_requerido
 from .forms import (
     AuditoriaFiltroForm, ConfigRespaldoForm, EvidenciaForm, HistorialFiltroForm, IpForm, LoginForm, LoteForm,
-    MetricasFiltroForm, NuevaClaveForm, RecetaForm, RecuperarForm, UsuarioForm,
+    MetricasFiltroForm, NuevaClaveForm, RecetaForm, RecuperarForm, SimuladorInspeccionForm, UsuarioForm,
 )
 from .models import (
     Alerta, Auditoria, BloqueoIP, EnvioAPI, IntentoLogin, Inspeccion, IpPermitida, Lote,
@@ -629,6 +629,26 @@ def historial(request):
     q.pop("page", None)
     q.pop("export", None)
     return render(request, "trefilado/historial.html", {"form": form, "pagina": pagina, "querystring": q.urlencode()})
+
+
+@rol_requerido(SUP, ADM)
+def simulador_inspecciones(request):
+    form = SimuladorInspeccionForm(request.POST or None)
+    resultado = None
+    if request.method == "POST" and form.is_valid():
+        receta = form.cleaned_data["receta"]
+        angulo = form.cleaned_data["angulo"]
+        estado = clasificar(angulo, receta)
+        resultado = {
+            "estado": estado,
+            "estado_display": dict(Inspeccion.Estado.choices)[estado],
+            "receta": receta,
+            "angulo": angulo,
+        }
+    return render(request, "trefilado/simulador_inspecciones.html", {
+        "form": form,
+        "resultado": resultado,
+    })
 
 
 @rol_requerido(OP, SUP, ADM)

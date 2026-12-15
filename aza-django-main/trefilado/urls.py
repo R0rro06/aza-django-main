@@ -19,6 +19,7 @@ urlpatterns = [
     path("inspeccion/<int:pk>/imagen/", views.evidencia, name="evidencia"),
     # Supervisor (CU07-CU09)
     path("supervisor/historial/", views.historial, name="historial"),
+    path("inspecciones/simulador/", views.simulador_inspecciones, name="simulador_inspecciones"),
     path("captura/<int:pk>/", views.metrica_detalle, name="metrica_detalle"),
     path("captura/<int:pk>/diagnostico/", views.metrica_diagnostico, name="metrica_diagnostico"),
     path("supervisor/dashboard/", views.dashboard, name="dashboard"),

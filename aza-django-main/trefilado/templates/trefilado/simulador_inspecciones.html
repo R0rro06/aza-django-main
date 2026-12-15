@@ -1,0 +1,28 @@
+{% extends 'trefilado/base.html' %}
+{% block titulo %}Simulador de inspecciones{% endblock %}
+{% block contenido %}
+<h2>Simulador de inspecciones</h2>
+<p>Pruebe cómo se clasificaría un ángulo según una receta. Esta herramienta no guarda inspecciones ni genera alertas.</p>
+<div class="tarjeta" style="max-width:560px">
+  <form method="post">{% csrf_token %}
+    {% include 'trefilado/_form.html' %}
+    <button type="submit">Simular inspección</button>
+  </form>
+</div>
+{% if resultado %}
+<div class="resultado-grande {% if resultado.estado == 'APROBADO' %}aprobado{% elif resultado.estado == 'RECHAZADO' %}rechazado{% else %}sin_receta{% endif %}">
+  <div class="angulo">{{ resultado.angulo|floatformat:2 }}°</div>
+  <div class="estado">{{ resultado.estado_display }}</div>
+  <div class="receta">Receta: {{ resultado.receta|default:"Sin receta" }}</div>
+</div>
+<div class="tarjeta">
+  <h3>Detalle de la evaluación</h3>
+  {% if resultado.receta and resultado.receta.vigente %}
+  <p>Límites de la receta: {{ resultado.receta.limite_min|floatformat:2 }}° a {{ resultado.receta.limite_max|floatformat:2 }}° (incluidos).</p>
+  {% else %}
+  <p>No hay una receta vigente para evaluar el ángulo; la inspección quedaría como “Sin receta”.</p>
+  {% endif %}
+  <p class="pie-tabla">Resultado de prueba únicamente: no se modificaron datos reales.</p>
+</div>
+{% endif %}
+{% endblock %}
