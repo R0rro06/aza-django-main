@@ -47,26 +47,16 @@ def post_login_con_captcha(client, username, password):
 
 
 class PlantillasBaseTests(TestCase):
-    def test_login_sin_fallos_no_muestra_captcha_y_recuperacion_renderiza(self):
+    @override_settings(CF_TURNSTILE_ENABLED=False)
+    def test_login_muestra_captcha_inmediatamente_y_recuperacion_renderiza(self):
         login = self.client.get(reverse("login"))
         recuperacion = self.client.get(reverse("recuperar"))
 
         self.assertEqual(login.status_code, 200)
-        self.assertNotContains(login, "Verificación de seguridad")
+        self.assertContains(login, "Verificación de seguridad")
+        self.assertContains(login, 'name="captcha_respuesta"')
         self.assertEqual(recuperacion.status_code, 200)
         self.assertContains(recuperacion, "Recuperar contraseña")
-
-    def test_captcha_aparece_despues_de_dos_fallos_de_credenciales(self):
-        self.client.get(reverse("login"))
-        for _ in range(2):
-            respuesta = self.client.post(reverse("login"), {
-                "username": "usuario_inexistente",
-                "password": "ClaveErronea9",
-            })
-
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertContains(respuesta, "Verificación de seguridad")
-        self.assertContains(respuesta, 'name="captcha_respuesta"')
 
     def test_acerca_de_se_renderiza_con_y_sin_sesion(self):
         anonimo = self.client.get(reverse("acerca_de"))
@@ -92,27 +82,15 @@ class TurnstileLoginTests(TestCase):
             rol=Usuario.Rol.ADMINISTRADOR,
         )
 
-    def _fallar_dos_intentos(self):
-        for _ in range(2):
-            self.client.post(reverse("login"), {
-                "username": self.usuario.username,
-                "password": "ClaveIncorrecta9",
-            })
-
-    def test_widget_cloudflare_aparece_tras_dos_fallos(self):
+    def test_widget_cloudflare_aparece_inmediatamente(self):
         inicial = self.client.get(reverse("login"))
-        self.assertNotContains(inicial, "cf-turnstile")
 
-        self._fallar_dos_intentos()
-        respuesta = self.client.get(reverse("login"))
-
-        self.assertContains(respuesta, 'class="cf-turnstile"')
-        self.assertContains(respuesta, 'data-sitekey="site-key-prueba"')
-        self.assertContains(respuesta, 'data-action="login"')
-        self.assertNotContains(respuesta, 'name="captcha_respuesta"')
+        self.assertContains(inicial, 'class="cf-turnstile"')
+        self.assertContains(inicial, 'data-sitekey="site-key-prueba"')
+        self.assertContains(inicial, 'data-action="login"')
+        self.assertNotContains(inicial, 'name="captcha_respuesta"')
 
     def test_token_valido_se_verifica_antes_de_autenticar(self):
-        self._fallar_dos_intentos()
         datos = {
             "username": self.usuario.username,
             "password": "ClaveSegura9",
@@ -126,7 +104,6 @@ class TurnstileLoginTests(TestCase):
         verificar.assert_called_once_with("token-prueba", "127.0.0.1", "testserver")
 
     def test_token_ausente_rechaza_login_y_registra_fallo_captcha(self):
-        self._fallar_dos_intentos()
         respuesta = self.client.post(reverse("login"), {
             "username": self.usuario.username,
             "password": "ClaveSegura9",
@@ -140,7 +117,6 @@ class TurnstileLoginTests(TestCase):
         self.assertNotIn(SESSION_KEY, self.client.session)
 
     def test_error_de_cloudflare_falla_cerrado(self):
-        self._fallar_dos_intentos()
         datos = {
             "username": self.usuario.username,
             "password": "ClaveSegura9",

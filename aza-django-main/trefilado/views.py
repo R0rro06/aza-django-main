@@ -45,7 +45,6 @@ from .services import (
 OP = Usuario.Rol.OPERADOR
 SUP = Usuario.Rol.SUPERVISOR
 ADM = Usuario.Rol.ADMINISTRADOR
-INTENTOS_ANTES_DE_CAPTCHA = 2
 logger = logging.getLogger(__name__)
 
 
@@ -84,21 +83,8 @@ def _nueva_pregunta_captcha(request):
     return f"{a} + {b} = ?"
 
 
-def _captcha_requerido(username):
-    if not username:
-        return False
-    ventana = get_param("login_ip_ventana_min")
-    intentos = IntentoLogin.objects.filter(
-        username=username,
-        motivo__in=("credenciales", "captcha"),
-        fecha_hora__gte=timezone.now() - timedelta(minutes=ventana),
-    ).count()
-    return intentos >= INTENTOS_ANTES_DE_CAPTCHA
-
-
 def _mostrar_login(request, form, username=""):
-    captcha_requerido = _captcha_requerido(username)
-    captcha_matematico_requerido = captcha_requerido and not settings.CF_TURNSTILE_ENABLED
+    captcha_matematico_requerido = not settings.CF_TURNSTILE_ENABLED
     if captcha_matematico_requerido != ("captcha_respuesta" in form.fields):
         form = LoginForm(
             request.POST or None,
@@ -113,11 +99,7 @@ def _mostrar_login(request, form, username=""):
     return render(request, "trefilado/login.html", {
         "form": form,
         "captcha_pregunta": pregunta,
-        "turnstile_site_key": (
-            settings.CF_TURNSTILE_SITE_KEY
-            if captcha_requerido and settings.CF_TURNSTILE_ENABLED
-            else ""
-        ),
+        "turnstile_site_key": settings.CF_TURNSTILE_SITE_KEY if settings.CF_TURNSTILE_ENABLED else "",
     })
 
 
@@ -129,8 +111,7 @@ def login_view(request):
         if request.method == "POST"
         else request.session.get("login_username", "")
     )
-    captcha_requerido = _captcha_requerido(username_inicial)
-    captcha_matematico_requerido = captcha_requerido and not settings.CF_TURNSTILE_ENABLED
+    captcha_matematico_requerido = not settings.CF_TURNSTILE_ENABLED
     form = LoginForm(
         request.POST or None,
         initial={"username": username_inicial},
@@ -144,28 +125,25 @@ def login_view(request):
         password = form.cleaned_data["password"]
         ip = obtener_ip(request)
         request.session["login_username"] = username
-        if captcha_requerido:
-            if settings.CF_TURNSTILE_ENABLED:
-                token = request.POST.get("cf-turnstile-response", "").strip()
-                try:
-                    verificado = validar_turnstile(token, ip, request.get_host())
-                except TurnstileVerificationError:
-                    logger.exception("No se pudo verificar Cloudflare Turnstile para el inicio de sesión.")
-                    messages.error(request, "No se pudo verificar el CAPTCHA en este momento. Inténtelo nuevamente.")
-                    return _mostrar_login(request, form, username)
-                if not verificado:
-                    registrar_fallo_login(username, ip, "captcha")
-                    messages.error(request, "La verificación de Cloudflare Turnstile no es válida. Intente nuevamente.")
-                    return _mostrar_login(request, form, username)
-            else:
-                respuesta = form.cleaned_data["captcha_respuesta"].strip()
-                esperado = request.session.pop("login_captcha_answer", None)
-                if not esperado or not secrets.compare_digest(respuesta, esperado):
-                    registrar_fallo_login(username, ip, "captcha")
-                    messages.error(request, "La verificación CAPTCHA no es correcta. Intente nuevamente.")
-                    return _mostrar_login(request, form, username)
+        if settings.CF_TURNSTILE_ENABLED:
+            token = request.POST.get("cf-turnstile-response", "").strip()
+            try:
+                verificado = validar_turnstile(token, ip, request.get_host())
+            except TurnstileVerificationError:
+                logger.exception("No se pudo verificar Cloudflare Turnstile para el inicio de sesión.")
+                messages.error(request, "No se pudo verificar el CAPTCHA en este momento. Inténtelo nuevamente.")
+                return _mostrar_login(request, form, username)
+            if not verificado:
+                registrar_fallo_login(username, ip, "captcha")
+                messages.error(request, "La verificación de Cloudflare Turnstile no es válida. Intente nuevamente.")
+                return _mostrar_login(request, form, username)
         else:
-            request.session.pop("login_captcha_answer", None)
+            respuesta = form.cleaned_data["captcha_respuesta"].strip()
+            esperado = request.session.pop("login_captcha_answer", None)
+            if not esperado or not secrets.compare_digest(respuesta, esperado):
+                registrar_fallo_login(username, ip, "captcha")
+                messages.error(request, "La verificación CAPTCHA no es correcta. Intente nuevamente.")
+                return _mostrar_login(request, form, username)
 
         if login_ip_bloqueada(ip):
             messages.error(request, "Se alcanzó el límite temporal de intentos desde esta dirección IP. Intente más tarde.")
