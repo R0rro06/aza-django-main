@@ -64,7 +64,13 @@ Para importar las imágenes de análisis sin extraer los frames BMP, ejecute:
 python manage.py importar_diagnosticos --source <ruta-a-RESULTADOS_ANALISIS_SALIDA_ROLLO.zip>
 ```
 
-El comando vincula cada `resultado_analisis.png` con su captura por fecha y número de trigger. Importe primero los JSON con `importar_metricas`. Los PNG se guardan en `MEDIA_ROOT/diagnosticos/`.
+Los 859 PNG de diagnóstico están incluidos en `media/diagnosticos/`. El arranque de Render ejecuta el importador después de las migraciones y asocia cada archivo a su captura por fecha, trigger y marca de tiempo, sin duplicar los archivos. Para hacerlo manualmente:
+
+```powershell
+python manage.py importar_diagnosticos --source media\diagnosticos
+```
+
+El repositorio incluye únicamente los PNG de diagnóstico; los demás archivos de `media/` siguen ignorados. La vista que entrega cada imagen requiere autenticación y autorización.
 
 En [SQL Editor de Letterboxd](https://supabase.com/dashboard/project/hxgewarawsnhttcxpnhw/sql/new),
 consulte las capturas con el nombre completo del esquema:

@@ -19,6 +19,10 @@ PATRON_JSON = re.compile(
     r"(?P<fecha>\d{4}-\d{2}-\d{2})_Trigger_(?P<trigger>\d+)_(?P<marca>\d{8}_\d{6})_metricas\.json$",
     re.IGNORECASE,
 )
+PATRON_PNG_LOCAL = re.compile(
+    r"(?P<fecha>\d{4}-\d{2}-\d{2})_trigger_(?P<trigger>\d+)_(?P<marca>\d{8}_\d{6})\.png$",
+    re.IGNORECASE,
+)
 
 
 def _tamano_zip64(extra, comprimido, original):
@@ -74,14 +78,21 @@ class Command(BaseCommand):
     help = "Vincula los fotogramas seleccionados y gráficos PNG con las capturas importadas."
 
     def add_arguments(self, parser):
-        parser.add_argument("--source", type=Path, required=True, help="Ruta del archivo ZIP de resultados.")
+        parser.add_argument(
+            "--source",
+            type=Path,
+            required=True,
+            help="Ruta del ZIP de resultados o carpeta con PNG de diagnóstico.",
+        )
 
     def handle(self, *args, **options):
         origen = options["source"]
-        if not origen.is_file():
-            raise CommandError(f"No se encontró el archivo: {origen}")
-
         metricas = {m.archivo_origen: m for m in MetricaCaptura.objects.all()}
+        if origen.is_dir():
+            return self._importar_directorio_png(origen, metricas)
+        if not origen.is_file():
+            raise CommandError(f"No se encontró el archivo o carpeta: {origen}")
+
         fotogramas_esperados = {}
         for metrica in metricas.values():
             datos = PATRON_JSON.fullmatch(metrica.archivo_origen)
@@ -168,4 +179,66 @@ class Command(BaseCommand):
             f"PNG de diagnóstico: {png_importados} nuevos; sin métrica: {png_sin_metrica}. "
             f"Fotogramas seleccionados: {frames_importados} nuevos; faltantes: {frames_faltantes}. "
             f"Imágenes inválidas: {imagenes_invalidas}."
+        ))
+
+    def _importar_directorio_png(self, origen, metricas):
+        metricas_por_clave = {}
+        for metrica in metricas.values():
+            datos = PATRON_JSON.fullmatch(metrica.archivo_origen)
+            if datos:
+                clave = (datos["fecha"], int(datos["trigger"]), datos["marca"])
+                metricas_por_clave[clave] = metrica
+
+        archivos = sorted(origen.rglob("*.png"))
+        if not archivos:
+            raise CommandError(f"No se encontraron PNG en la carpeta: {origen}")
+
+        png_importados = 0
+        png_existentes = 0
+        png_sin_metrica = 0
+        imagenes_invalidas = 0
+        for archivo in archivos:
+            datos = PATRON_PNG_LOCAL.fullmatch(archivo.name)
+            if not datos:
+                png_sin_metrica += 1
+                self.stderr.write(f"Se omite PNG con nombre no reconocido: {archivo.name}")
+                continue
+
+            clave = (datos["fecha"], int(datos["trigger"]), datos["marca"])
+            metrica = metricas_por_clave.get(clave)
+            if metrica is None:
+                png_sin_metrica += 1
+                continue
+            if _campo_disponible(metrica.imagen_diagnostico):
+                png_existentes += 1
+                continue
+
+            with archivo.open("rb") as imagen:
+                firma_png = imagen.read(8)
+            if firma_png != b"\x89PNG\r\n\x1a\n":
+                imagenes_invalidas += 1
+                self.stderr.write(f"Se omite PNG inválido: {archivo.name}")
+                continue
+
+            nombre_guardado = f"diagnosticos/{archivo.name}"
+            try:
+                ruta_guardada = Path(metrica.imagen_diagnostico.storage.path(nombre_guardado)).resolve()
+            except NotImplementedError:
+                ruta_guardada = None
+            if ruta_guardada == archivo.resolve():
+                metrica.imagen_diagnostico.name = nombre_guardado
+                metrica.save(update_fields=["imagen_diagnostico"])
+                png_importados += 1
+                continue
+
+            contenido = archivo.read_bytes()
+            nombre_guardado = (
+                f"{datos['fecha']}_trigger_{datos['trigger']}_{datos['marca']}_diagnostico.png"
+            )
+            metrica.imagen_diagnostico.save(nombre_guardado, ContentFile(contenido), save=True)
+            png_importados += 1
+
+        self.stdout.write(self.style.SUCCESS(
+            f"PNG de diagnóstico: {png_importados} nuevos; ya existentes: {png_existentes}; "
+            f"sin métrica: {png_sin_metrica}; inválidos: {imagenes_invalidas}."
         ))

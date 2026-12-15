@@ -3,7 +3,10 @@ __pycache__/
 *.pyc
 db.sqlite3
 staticfiles/
-media/
+media/*
+!media/diagnosticos/
+media/diagnosticos/*
+!media/diagnosticos/*.png
 .env
 METRICAS_CONSOLIDADAS/
 METRICAS_CONSOLIDADAS.zip

@@ -175,6 +175,64 @@ class ImportacionMetricasTests(TestCase):
                 call_command("importar_metricas", source=Path(carpeta), stdout=StringIO())
         self.assertEqual(MetricaCaptura.objects.count(), 0)
 
+    def test_importa_png_de_carpeta_y_reintento_es_idempotente(self):
+        contenido_png = b"\x89PNG\r\n\x1a\ncontenido"
+        with TemporaryDirectory() as origen, TemporaryDirectory() as media:
+            nombre_json = self._guardar(origen, 1, captura(313.7))
+            call_command("importar_metricas", source=Path(origen), stdout=StringIO())
+            nombre_png = nombre_json.replace("_Trigger_", "_trigger_").replace(
+                "_metricas.json", ".png",
+            )
+            (Path(origen) / nombre_png).write_bytes(contenido_png)
+            salida = StringIO()
+
+            with override_settings(MEDIA_ROOT=Path(media)):
+                call_command("importar_diagnosticos", source=Path(origen), stdout=salida)
+                metrica = MetricaCaptura.objects.get(archivo_origen=nombre_json)
+                nombre_guardado = metrica.imagen_diagnostico.name
+                with metrica.imagen_diagnostico.open("rb") as imagen:
+                    self.assertEqual(imagen.read(), contenido_png)
+                self.assertIn("1 nuevos", salida.getvalue())
+
+                salida = StringIO()
+                call_command("importar_diagnosticos", source=Path(origen), stdout=salida)
+                metrica.refresh_from_db()
+
+        self.assertEqual(metrica.imagen_diagnostico.name, nombre_guardado)
+        self.assertIn("ya existentes: 1", salida.getvalue())
+
+    def test_directorio_png_omite_nombre_que_no_corresponde_a_una_captura(self):
+        with TemporaryDirectory() as origen:
+            (Path(origen) / "nombre-invalido.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            salida = StringIO()
+            call_command("importar_diagnosticos", source=Path(origen), stdout=salida)
+
+        self.assertIn("sin métrica: 1", salida.getvalue())
+        self.assertEqual(MetricaCaptura.objects.count(), 0)
+
+    def test_directorio_png_en_media_se_vincula_sin_copiarlo(self):
+        with TemporaryDirectory() as datos, TemporaryDirectory() as media:
+            nombre_json = self._guardar(datos, 1, captura(313.7))
+            call_command("importar_metricas", source=Path(datos), stdout=StringIO())
+            ruta_png = Path(media) / "diagnosticos" / nombre_json.replace(
+                "_Trigger_", "_trigger_",
+            ).replace("_metricas.json", ".png")
+            ruta_png.parent.mkdir()
+            contenido_png = b"\x89PNG\r\n\x1a\ncontenido"
+            ruta_png.write_bytes(contenido_png)
+
+            with override_settings(MEDIA_ROOT=Path(media)):
+                call_command(
+                    "importar_diagnosticos",
+                    source=ruta_png.parent,
+                    stdout=StringIO(),
+                )
+                metrica = MetricaCaptura.objects.get(archivo_origen=nombre_json)
+                self.assertEqual(metrica.imagen_diagnostico.name, f"diagnosticos/{ruta_png.name}")
+                self.assertEqual(list(ruta_png.parent.iterdir()), [ruta_png])
+                with metrica.imagen_diagnostico.open("rb") as imagen:
+                    self.assertEqual(imagen.read(), contenido_png)
+
     def test_importacion_mixta_conserva_identidad_y_agrupa_escrituras(self):
         with TemporaryDirectory() as carpeta:
             nombre = self._guardar(carpeta, 1, captura(313.7))
