@@ -1,9 +1,13 @@
 """Lógica de negocio reutilizable."""
 import ipaddress
+import json
 import sqlite3
 import uuid
 from datetime import timedelta
 from pathlib import Path
+from urllib.error import URLError
+from urllib.parse import urlencode, urlsplit
+from urllib.request import Request, urlopen
 
 from django.conf import settings
 from django.core.mail import send_mail
@@ -56,6 +60,49 @@ def registrar_auditoria(usuario, accion, detalle="", anterior="", nuevo=""):
 
 def obtener_ip(request):
     return request.META.get("REMOTE_ADDR") or None
+
+
+class TurnstileVerificationError(RuntimeError):
+    """Error de comunicación o respuesta inválida del servicio Turnstile."""
+
+
+def validar_turnstile(token, remote_ip, request_host):
+    if not settings.CF_TURNSTILE_ENABLED:
+        raise TurnstileVerificationError("Cloudflare Turnstile no está configurado.")
+    if not isinstance(token, str) or not token or len(token) > 2048:
+        return False
+
+    hostname_esperado = urlsplit(f"//{request_host}").hostname
+    if not hostname_esperado:
+        return False
+    datos = {
+        "secret": settings.CF_TURNSTILE_SECRET_KEY,
+        "response": token,
+    }
+    if remote_ip:
+        datos["remoteip"] = remote_ip
+    solicitud = Request(
+        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+        data=urlencode(datos).encode("ascii"),
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    try:
+        with urlopen(solicitud, timeout=5) as respuesta:
+            resultado = json.loads(respuesta.read(65536))
+    except (URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise TurnstileVerificationError("No se pudo consultar Cloudflare Turnstile.") from exc
+
+    if not isinstance(resultado, dict):
+        raise TurnstileVerificationError("Cloudflare Turnstile devolvió una respuesta inválida.")
+    hostname_recibido = resultado.get("hostname")
+    accion_recibida = resultado.get("action")
+    return (
+        resultado.get("success") is True
+        and isinstance(hostname_recibido, str)
+        and hostname_recibido.casefold() == hostname_esperado.casefold()
+        and accion_recibida == "login"
+    )
 
 
 def validar_politica_clave(clave):

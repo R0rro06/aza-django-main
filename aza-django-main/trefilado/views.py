@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import logging
 import math
 import secrets
 import uuid
@@ -38,13 +39,14 @@ from .models import (
 from .services import (
     PARAM_DEFAULTS, asegurar_parametros, cambiar_clave, clasificar, ejecutar_respaldo, enviar_correo,
     get_param, ip_en_lista_blanca, login_bloqueado, login_ip_bloqueada, obtener_ip,
-    registrar_auditoria, registrar_fallo_login,
+    registrar_auditoria, registrar_fallo_login, TurnstileVerificationError, validar_turnstile,
 )
 
 OP = Usuario.Rol.OPERADOR
 SUP = Usuario.Rol.SUPERVISOR
 ADM = Usuario.Rol.ADMINISTRADOR
 INTENTOS_ANTES_DE_CAPTCHA = 2
+logger = logging.getLogger(__name__)
 
 
 # =====================================================================================
@@ -96,20 +98,26 @@ def _captcha_requerido(username):
 
 def _mostrar_login(request, form, username=""):
     captcha_requerido = _captcha_requerido(username)
-    if captcha_requerido != ("captcha_respuesta" in form.fields):
+    captcha_matematico_requerido = captcha_requerido and not settings.CF_TURNSTILE_ENABLED
+    if captcha_matematico_requerido != ("captcha_respuesta" in form.fields):
         form = LoginForm(
             request.POST or None,
             initial={"username": username},
-            captcha_requerido=captcha_requerido,
+            captcha_requerido=captcha_matematico_requerido,
         )
     if username:
         request.session["login_username"] = username
-    pregunta = _nueva_pregunta_captcha(request) if captcha_requerido else None
-    if not captcha_requerido:
+    pregunta = _nueva_pregunta_captcha(request) if captcha_matematico_requerido else None
+    if not captcha_matematico_requerido:
         request.session.pop("login_captcha_answer", None)
     return render(request, "trefilado/login.html", {
         "form": form,
         "captcha_pregunta": pregunta,
+        "turnstile_site_key": (
+            settings.CF_TURNSTILE_SITE_KEY
+            if captcha_requerido and settings.CF_TURNSTILE_ENABLED
+            else ""
+        ),
     })
 
 
@@ -122,10 +130,11 @@ def login_view(request):
         else request.session.get("login_username", "")
     )
     captcha_requerido = _captcha_requerido(username_inicial)
+    captcha_matematico_requerido = captcha_requerido and not settings.CF_TURNSTILE_ENABLED
     form = LoginForm(
         request.POST or None,
         initial={"username": username_inicial},
-        captcha_requerido=captcha_requerido,
+        captcha_requerido=captcha_matematico_requerido,
     )
     if request.method == "POST":
         if not form.is_valid():
@@ -136,12 +145,25 @@ def login_view(request):
         ip = obtener_ip(request)
         request.session["login_username"] = username
         if captcha_requerido:
-            respuesta = form.cleaned_data["captcha_respuesta"].strip()
-            esperado = request.session.pop("login_captcha_answer", None)
-            if not esperado or not secrets.compare_digest(respuesta, esperado):
-                registrar_fallo_login(username, ip, "captcha")
-                messages.error(request, "La verificación CAPTCHA no es correcta. Intente nuevamente.")
-                return _mostrar_login(request, form, username)
+            if settings.CF_TURNSTILE_ENABLED:
+                token = request.POST.get("cf-turnstile-response", "").strip()
+                try:
+                    verificado = validar_turnstile(token, ip, request.get_host())
+                except TurnstileVerificationError:
+                    logger.exception("No se pudo verificar Cloudflare Turnstile para el inicio de sesión.")
+                    messages.error(request, "No se pudo verificar el CAPTCHA en este momento. Inténtelo nuevamente.")
+                    return _mostrar_login(request, form, username)
+                if not verificado:
+                    registrar_fallo_login(username, ip, "captcha")
+                    messages.error(request, "La verificación de Cloudflare Turnstile no es válida. Intente nuevamente.")
+                    return _mostrar_login(request, form, username)
+            else:
+                respuesta = form.cleaned_data["captcha_respuesta"].strip()
+                esperado = request.session.pop("login_captcha_answer", None)
+                if not esperado or not secrets.compare_digest(respuesta, esperado):
+                    registrar_fallo_login(username, ip, "captcha")
+                    messages.error(request, "La verificación CAPTCHA no es correcta. Intente nuevamente.")
+                    return _mostrar_login(request, form, username)
         else:
             request.session.pop("login_captcha_answer", None)
 

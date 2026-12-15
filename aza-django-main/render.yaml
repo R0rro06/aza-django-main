@@ -29,3 +29,7 @@ services:
         sync: false
       - key: API_TOKEN_CAPTURA
         sync: false
+      - key: CF_TURNSTILE_SITE_KEY
+        sync: false
+      - key: CF_TURNSTILE_SECRET_KEY
+        sync: false

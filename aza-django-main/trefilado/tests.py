@@ -30,8 +30,8 @@ from openpyxl import load_workbook
 from aza_project import settings as proyecto_settings
 from aza_project.test_runner import SQLiteTestRunner
 from . import views
-from .models import Alerta, Auditoria, Inspeccion, Lote, MetricaCaptura, Receta, TokenRecuperacion, Usuario
-from .services import cambiar_clave, enviar_correo
+from .models import Alerta, Auditoria, Inspeccion, IntentoLogin, Lote, MetricaCaptura, Receta, TokenRecuperacion, Usuario
+from .services import TurnstileVerificationError, cambiar_clave, enviar_correo, validar_turnstile
 
 
 def post_login_con_captcha(client, username, password):
@@ -76,6 +76,142 @@ class PlantillasBaseTests(TestCase):
         self.client.force_login(usuario)
         autenticado = self.client.get(reverse("acerca_de"))
         self.assertContains(autenticado, "Acerca de esta aplicación")
+
+
+@override_settings(
+    CF_TURNSTILE_ENABLED=True,
+    CF_TURNSTILE_SITE_KEY="site-key-prueba",
+    CF_TURNSTILE_SECRET_KEY="secret-key-prueba",
+)
+class TurnstileLoginTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = Usuario.objects.create_user(
+            username="turnstile_user",
+            password="ClaveSegura9",
+            rol=Usuario.Rol.ADMINISTRADOR,
+        )
+
+    def _fallar_dos_intentos(self):
+        for _ in range(2):
+            self.client.post(reverse("login"), {
+                "username": self.usuario.username,
+                "password": "ClaveIncorrecta9",
+            })
+
+    def test_widget_cloudflare_aparece_tras_dos_fallos(self):
+        inicial = self.client.get(reverse("login"))
+        self.assertNotContains(inicial, "cf-turnstile")
+
+        self._fallar_dos_intentos()
+        respuesta = self.client.get(reverse("login"))
+
+        self.assertContains(respuesta, 'class="cf-turnstile"')
+        self.assertContains(respuesta, 'data-sitekey="site-key-prueba"')
+        self.assertContains(respuesta, 'data-action="login"')
+        self.assertNotContains(respuesta, 'name="captcha_respuesta"')
+
+    def test_token_valido_se_verifica_antes_de_autenticar(self):
+        self._fallar_dos_intentos()
+        datos = {
+            "username": self.usuario.username,
+            "password": "ClaveSegura9",
+            "cf-turnstile-response": "token-prueba",
+        }
+
+        with patch("trefilado.views.validar_turnstile", return_value=True) as verificar:
+            respuesta = self.client.post(reverse("login"), datos)
+
+        self.assertRedirects(respuesta, reverse("home"), fetch_redirect_response=False)
+        verificar.assert_called_once_with("token-prueba", "127.0.0.1", "testserver")
+
+    def test_token_ausente_rechaza_login_y_registra_fallo_captcha(self):
+        self._fallar_dos_intentos()
+        respuesta = self.client.post(reverse("login"), {
+            "username": self.usuario.username,
+            "password": "ClaveSegura9",
+        })
+
+        self.assertContains(respuesta, "Cloudflare Turnstile no es válida")
+        self.assertEqual(
+            IntentoLogin.objects.filter(username=self.usuario.username, motivo="captcha").count(),
+            1,
+        )
+        self.assertNotIn(SESSION_KEY, self.client.session)
+
+    def test_error_de_cloudflare_falla_cerrado(self):
+        self._fallar_dos_intentos()
+        datos = {
+            "username": self.usuario.username,
+            "password": "ClaveSegura9",
+            "cf-turnstile-response": "token-prueba",
+        }
+
+        with self.assertLogs("trefilado.views", level="ERROR"):
+            with patch(
+                "trefilado.views.validar_turnstile",
+                side_effect=TurnstileVerificationError("servicio no disponible"),
+            ):
+                respuesta = self.client.post(reverse("login"), datos)
+
+        self.assertContains(respuesta, "No se pudo verificar el CAPTCHA")
+        self.assertNotIn(SESSION_KEY, self.client.session)
+
+
+class TurnstileServiceTests(SimpleTestCase):
+    @override_settings(
+        CF_TURNSTILE_ENABLED=True,
+        CF_TURNSTILE_SITE_KEY="site-key-prueba",
+        CF_TURNSTILE_SECRET_KEY="secret-key-prueba",
+    )
+    @patch("trefilado.services.urlopen")
+    def test_verifica_token_hostname_y_accion_en_cloudflare(self, urlopen):
+        urlopen.return_value = io.BytesIO(json.dumps({
+            "success": True,
+            "hostname": "portal.example.org",
+            "action": "login",
+        }).encode("utf-8"))
+
+        resultado = validar_turnstile("token-prueba", "203.0.113.10", "portal.example.org")
+
+        self.assertTrue(resultado)
+        solicitud = urlopen.call_args.args[0]
+        self.assertEqual(solicitud.full_url, "https://challenges.cloudflare.com/turnstile/v0/siteverify")
+        self.assertEqual(solicitud.get_method(), "POST")
+        self.assertIn(b"secret=secret-key-prueba", solicitud.data)
+        self.assertIn(b"response=token-prueba", solicitud.data)
+        self.assertIn(b"remoteip=203.0.113.10", solicitud.data)
+
+    @override_settings(
+        CF_TURNSTILE_ENABLED=True,
+        CF_TURNSTILE_SITE_KEY="site-key-prueba",
+        CF_TURNSTILE_SECRET_KEY="secret-key-prueba",
+    )
+    @patch("trefilado.services.urlopen")
+    def test_rechaza_hostname_o_accion_distintos(self, urlopen):
+        urlopen.return_value = io.BytesIO(json.dumps({
+            "success": True,
+            "hostname": "otro.example.org",
+            "action": "login",
+        }).encode("utf-8"))
+        self.assertFalse(validar_turnstile("token-prueba", None, "portal.example.org"))
+
+        urlopen.return_value = io.BytesIO(json.dumps({
+            "success": True,
+            "hostname": "portal.example.org",
+            "action": "recuperacion",
+        }).encode("utf-8"))
+        self.assertFalse(validar_turnstile("token-prueba", None, "portal.example.org"))
+
+    @override_settings(
+        CF_TURNSTILE_ENABLED=True,
+        CF_TURNSTILE_SITE_KEY="site-key-prueba",
+        CF_TURNSTILE_SECRET_KEY="secret-key-prueba",
+    )
+    @patch("trefilado.services.urlopen", side_effect=OSError("conexión fallida"))
+    def test_error_de_red_se_expone_como_error_de_verificacion(self, _urlopen):
+        with self.assertRaises(TurnstileVerificationError):
+            validar_turnstile("token-prueba", None, "portal.example.org")
 
 
 class CorreccionInformeTests(TestCase):

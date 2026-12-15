@@ -26,6 +26,11 @@ if not DEBUG and (
 ):
     raise ImproperlyConfigured("Configure SECRET_KEY con una clave aleatoria de al menos 43 caracteres y sin espacios.")
 SECRET_KEY = clave_secreta if clave_secreta is not None else "aza-clave-local-cambiar-en-produccion"
+CF_TURNSTILE_SITE_KEY = os.environ.get("CF_TURNSTILE_SITE_KEY", "").strip()
+CF_TURNSTILE_SECRET_KEY = os.environ.get("CF_TURNSTILE_SECRET_KEY", "").strip()
+if bool(CF_TURNSTILE_SITE_KEY) != bool(CF_TURNSTILE_SECRET_KEY):
+    raise ImproperlyConfigured("Configure CF_TURNSTILE_SITE_KEY y CF_TURNSTILE_SECRET_KEY juntas.")
+CF_TURNSTILE_ENABLED = bool(CF_TURNSTILE_SITE_KEY and CF_TURNSTILE_SECRET_KEY)
 
 
 def _origen_publico(valor, variable):
