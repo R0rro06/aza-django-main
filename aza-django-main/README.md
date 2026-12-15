@@ -28,26 +28,28 @@ Abra `http://127.0.0.1:8000/` en el navegador del mismo equipo.
 
 ## Cuentas de usuario
 
-Credenciales de demostraci?n para la revisi?n del proyecto:
+Credenciales para las cuentas configuradas en la aplicación:
 
-| Usuario | Rol | Contrase?a | Estado |
+| Usuario | Rol | Contraseña | Estado |
 |---|---|---|---|
-| `admin_prueba` | Administrador | `AzatC96oLAAsb1a9` | Activo |
-| `operador_prueba` | Operador | `Aza0YIa4xOfDGZC9` | Activo |
-| `richi` | Operador | `AzaGzLjOV4NOIRf9` | Inactivo |
-| `supervisor_prueba` | Supervisor | `AzaF3EBQj0A76QK9` | Activo |
+| `admin_prueba` | Administrador | `EBjU8K6VQ1TBJV-i` | Activo |
+| `operador_prueba` | Operador | `bdR9XZ6aw4IOQEWX` | Activo |
+| `richi` | Supervisor | `BAPBidQPqmaXiVDV` | Activo |
+| `Rodrigo` | Supervisor | `rnzOeDZPRK6m-YAW` | Activo |
+| `supervisor_prueba` | Supervisor | `B7ox-jDSM7sLmtq1` | Activo |
 
-Estas cuentas son solo para demostraci?n. No reutilice esas contrase?as en otros
-sistemas y c?mbielas o desactive las cuentas al terminar la revisi?n.
+Estas cuentas son de uso autorizado para la operación y revisión del proyecto.
+No reutilice estas contraseñas en otros sistemas y desactive las cuentas que ya no sean necesarias.
 ## Datos reales
 
-- `/operador/panel/`: últimas capturas, con «Sin medición» donde el JSON no trae ángulo.
+- `/operador/panel/`: última captura analizada, imagen de diagnóstico importada, ángulo, gráfico de tendencia y contexto de batch/lote/receta. Se actualiza cuando ingresa una captura nueva y no controla la velocidad de producción.
 - `/supervisor/dashboard/`: total de capturas, cobertura y rango de ángulos
   disponibles, capturas por día y confianza reportada por el análisis.
 - `/supervisor/historial/`: filtros por fecha y presencia de ángulo; exportación
   CSV con todos los campos originales.
-- `/captura/<id>/`: detalle de una captura. La ruta de diagnóstico es una referencia al
-  equipo de origen; las imágenes de diagnóstico no están incluidas en el ZIP.
+- `/captura/<id>/`: detalle de una captura, con imagen de diagnóstico cuando se ha importado.
+- `/supervisor/operadores/`: habilitación rápida de cuentas de Operador por el Supervisor.
+- `/acerca-de/`: versión y autoría configurables mediante `APP_VERSION` y `APP_AUTHOR`.
 - `/administracion/control/`: resumen de capturas reales y alertas de seguridad.
 
 La importación es repetible: `python manage.py importar_metricas` actualiza cada captura
@@ -55,6 +57,14 @@ por nombre de archivo y evita duplicados. Acepta una carpeta o ZIP con
 `--source <ruta>`. Por defecto lee la carpeta extraída si existe y, en caso contrario,
 `METRICAS_CONSOLIDADAS.zip`. Ambos archivos de origen se mantienen fuera del repositorio.
 La importación a PostgreSQL de Supabase se hace una sola vez desde el equipo local.
+
+Para importar las imágenes de análisis sin extraer los frames BMP, ejecute:
+
+```powershell
+python manage.py importar_diagnosticos --source <ruta-a-RESULTADOS_ANALISIS_SALIDA_ROLLO.zip>
+```
+
+El comando vincula cada `resultado_analisis.png` con su captura por fecha y número de trigger. Importe primero los JSON con `importar_metricas`. Los PNG se guardan en `MEDIA_ROOT/diagnosticos/`.
 
 En [SQL Editor de Letterboxd](https://supabase.com/dashboard/project/hxgewarawsnhttcxpnhw/sql/new),
 consulte las capturas con el nombre completo del esquema:
@@ -160,6 +170,8 @@ cero o varios lotes ese día, queda sin vínculo para evitar una atribución amb
 Los Administradores ingresan con usuario y contraseña; cambie cualquier contraseña temporal antes de usar el servicio.
 `API_TOKEN_CAPTURA`. El proyecto Supabase contiene tablas previas en `public` sin
 RLS; deben revisarse por separado antes de utilizar su Data API.
+
+El login incluye una verificación CAPTCHA y límites de intentos por cuenta y dirección IP. El Administrador puede ajustar los máximos y tiempos de bloqueo desde Parámetros generales. El Supervisor recibe alertas de intentos reiterados y puede habilitar a un Operador; cada habilitación queda auditada.
 
 
 

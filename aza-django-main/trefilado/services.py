@@ -15,6 +15,9 @@ from .models import Auditoria, IntentoLogin, IpPermitida, Inspeccion, Parametro,
 PARAM_DEFAULTS = {
     "login_max_intentos": ("5", "Intentos fallidos consecutivos de inicio de sesión antes de bloquear"),
     "login_bloqueo_min": ("15", "Minutos de bloqueo de acceso tras superar los intentos fallidos"),
+    "login_ip_max_intentos": ("30", "Intentos fallidos desde una IP antes de limitar nuevos accesos"),
+    "login_ip_ventana_min": ("5", "Ventana en minutos para contar intentos fallidos por IP"),
+    "login_ip_bloqueo_min": ("5", "Minutos de limitación de acceso por IP"),
     "clave_vigencia_dias": ("90", "Días de vigencia de la contraseña"),
     "api_max_intentos": ("10", "Intentos fallidos consecutivos en la API antes de bloquear la IP"),
     "api_bloqueo_min": ("30", "Minutos de bloqueo de una IP en la API"),
@@ -112,7 +115,25 @@ def ip_en_lista_blanca(ip):
 def login_bloqueado(username):
     minutos = get_param("login_bloqueo_min")
     ultimo = IntentoLogin.objects.filter(username=username, motivo="bloqueo_activado").order_by("-fecha_hora").first()
-    return bool(ultimo and ultimo.fecha_hora + timedelta(minutes=minutos) > timezone.now())
+    desbloqueo = Usuario.objects.filter(username=username).values_list("acceso_desbloqueado_en", flat=True).first()
+    return bool(
+        ultimo
+        and (desbloqueo is None or ultimo.fecha_hora > desbloqueo)
+        and ultimo.fecha_hora + timedelta(minutes=minutos) > timezone.now()
+    )
+
+
+def login_ip_bloqueada(ip):
+    if not ip:
+        return False
+    minutos = get_param("login_ip_bloqueo_min")
+    ultimo = IntentoLogin.objects.filter(ip=ip, motivo="login_ip_bloqueo").order_by("-fecha_hora").first()
+    desbloqueo = IntentoLogin.objects.filter(ip=ip, motivo="login_ip_desbloqueo").order_by("-fecha_hora").first()
+    return bool(
+        ultimo
+        and (desbloqueo is None or ultimo.fecha_hora > desbloqueo.fecha_hora)
+        and ultimo.fecha_hora + timedelta(minutes=minutos) > timezone.now()
+    )
 
 
 def registrar_fallo_login(username, ip, motivo):
@@ -121,14 +142,24 @@ def registrar_fallo_login(username, ip, motivo):
     maximo = get_param("login_max_intentos")
     corte = None
     for e in IntentoLogin.objects.filter(username=username).filter(
-        motivo__in=["ok", "bloqueo_activado"]
+        motivo__in=["ok", "bloqueo_activado", "desbloqueo_supervisor"]
     ).order_by("-fecha_hora")[:1]:
         corte = e.fecha_hora
-    qs = IntentoLogin.objects.filter(username=username, motivo__in=["credenciales", "otp"])
+    qs = IntentoLogin.objects.filter(username=username, motivo__in=["credenciales", "captcha", "otp"])
     if corte:
         qs = qs.filter(fecha_hora__gt=corte)
     if qs.count() >= maximo:
         IntentoLogin.objects.create(username=username, ip=ip, exitoso=False, motivo="bloqueo_activado")
+
+    if ip and not login_ip_bloqueada(ip):
+        ventana = get_param("login_ip_ventana_min")
+        intentos_ip = IntentoLogin.objects.filter(
+            ip=ip,
+            motivo__in=["credenciales", "captcha"],
+            fecha_hora__gte=timezone.now() - timedelta(minutes=ventana),
+        ).count()
+        if intentos_ip >= get_param("login_ip_max_intentos"):
+            IntentoLogin.objects.create(username=username, ip=ip, exitoso=False, motivo="login_ip_bloqueo")
 
 
 # ---------------------------------------------------------------- clasificación (CU18)

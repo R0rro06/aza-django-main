@@ -16,7 +16,7 @@
   <div class="campo"><label for="lote">Lote (solo abiertos)</label>
     <select name="lote" id="lote">
       <option value="">— Seleccione —</option>
-      {% for l in lotes %}<option value="{{ l.id }}" data-receta="{{ l.receta_id }}" {% if lote_sel and lote_sel.id == l.id %}selected{% endif %}>{{ l.identificador }} · {{ l.receta.nombre }} · {{ l.get_turno_display }}</option>{% endfor %}
+      {% for l in lotes %}<option value="{{ l.id }}" data-receta="{{ l.receta_id }}" {% if lote_sel and lote_sel.id == l.id %}selected{% endif %}>{{ l.codigo_informativo }} · {{ l.receta.nombre }}</option>{% endfor %}
     </select>
     <small>Al elegir una receta solo se muestran los lotes asociados a ella.</small></div>
   <button type="submit">Confirmar selección</button>

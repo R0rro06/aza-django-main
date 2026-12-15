@@ -156,3 +156,19 @@ input:focus, select:focus, textarea:focus { border-color: var(--azul); outline: 
 .mensajes li { border-radius: 6px; }
 .mensajes .info { background: #e8f0f9; border-color: #aac3de; color: var(--marino); }
 .logo { box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+
+/* Pantalla operativa, alertas y trazabilidad de AZA */
+.vista-dual { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, .85fr); gap: 22px; align-items: start; }
+.captura-visual { min-height: 260px; display: grid; place-items: center; background: #101820; border-radius: 8px; overflow: hidden; }
+.captura-visual img, .diagnostico-detalle { display: block; max-width: 100%; max-height: 560px; object-fit: contain; margin: auto; }
+.imagen-pendiente { color: #fff; text-align: center; padding: 40px 24px; max-width: 34em; line-height: 1.5; }
+.codigo-batch { padding: 10px 12px; border-radius: 6px; background: #edf3f8; color: var(--marino); font: 600 13px/1.5 Consolas, monospace; overflow-wrap: anywhere; }
+.angulo-destacado { color: var(--marino); font-size: clamp(30px, 4vw, 48px); font-weight: 700; }
+.grafico-angulo { display: block; width: 100%; max-width: 760px; background: #fff; border: 1px solid var(--borde); border-radius: 6px; }
+.pie-app { margin: 32px 0 10px; padding-top: 12px; border-top: 1px solid var(--borde); color: var(--gris); font-size: 12px; text-align: center; }
+.captcha-pregunta { padding: 10px 12px; border-left: 3px solid var(--verde); background: #f2f6ec; color: var(--marino); border-radius: 4px; }
+.acerca-app dl { display: grid; grid-template-columns: minmax(120px, 180px) 1fr; gap: 8px 16px; }
+.acerca-app dt { font-weight: 700; color: var(--marino); }
+.acerca-app dd { margin: 0; }
+.acerca-app img { max-width: 100%; height: auto; margin-bottom: 12px; }
+@media (max-width: 850px) { .vista-dual { grid-template-columns: 1fr; } .captura-visual { min-height: 180px; } }

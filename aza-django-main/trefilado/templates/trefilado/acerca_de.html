@@ -1,0 +1,15 @@
+{% extends 'trefilado/base.html' %}
+{% load static %}
+{% block titulo %}Acerca de{% endblock %}
+{% block contenido %}
+<h2>Acerca de esta aplicación</h2>
+<div class="tarjeta acerca-app">
+  <img src="{% static 'trefilado/logo_aza.png' %}" alt="Aceros AZA" width="180">
+  <dl>
+    <dt>Aplicación</dt><dd>Monitoreo y trazabilidad del trefilado</dd>
+    <dt>Versión</dt><dd>{{ app_version }}</dd>
+    <dt>Desarrollo</dt><dd>{{ app_author }}</dd>
+  </dl>
+  <p>Las capturas y los ángulos son información de apoyo para el personal. La aplicación no ajusta automáticamente la velocidad ni controla la producción.</p>
+</div>
+{% endblock %}

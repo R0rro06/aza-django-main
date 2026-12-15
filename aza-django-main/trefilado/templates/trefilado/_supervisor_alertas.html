@@ -1,0 +1,17 @@
+<section class="tarjeta alertas-seguridad" aria-live="polite">
+  <h3>Intentos de acceso que requieren atención</h3>
+  <p class="pie-tabla">Se actualiza automáticamente. Muestra cuentas con intentos reiterados o bloqueos durante las últimas 24 horas.</p>
+  <table>
+    <tr><th>Fecha/hora</th><th>Usuario</th><th>IP</th><th>Intentos</th><th>Situación</th></tr>
+    {% for alerta in alertas_acceso %}
+    <tr>
+      <td>{{ alerta.fecha|date:"d-m-Y H:i:s" }}</td>
+      <td>{{ alerta.usuario }}</td>
+      <td>{{ alerta.ip|default:"—" }}</td>
+      <td>{{ alerta.cantidad }}</td>
+      <td>{% if alerta.bloqueado %}Bloqueo registrado{% else %}Intentos reiterados{% endif %}</td>
+    </tr>
+    {% empty %}<tr><td colspan="5">No hay bloqueos ni intentos reiterados recientes.</td></tr>{% endfor %}
+  </table>
+  <p><a class="boton sec chico" href="{% url 'operadores_seguridad' %}">Revisar y habilitar operadores</a></p>
+</section>

@@ -23,6 +23,7 @@
       <a href="{% url 'dashboard' %}" {% if u == 'dashboard' %}class="activo"{% endif %}>Métricas reales</a>
       <a href="{% url 'historial' %}" {% if u == 'historial' %}class="activo"{% endif %}>Histórico de capturas</a>
       <a href="{% url 'lotes' %}" {% if u == 'lotes' or u == 'lote_nuevo' or u == 'lote_editar' %}class="activo"{% endif %}>Lotes de producción</a>
+      <a href="{% url 'operadores_seguridad' %}" {% if u == 'operadores_seguridad' %}class="activo"{% endif %}>Habilitar operadores</a>
       <a href="{% url 'auditoria' %}" {% if u == 'auditoria' %}class="activo"{% endif %}>Registro de auditoría</a>
     {% else %}
       <div class="grupo">Control</div>
@@ -38,6 +39,7 @@
       <a href="{% url 'respaldos' %}" {% if u == 'respaldos' %}class="activo"{% endif %}>Respaldos</a>
       <a href="{% url 'ips' %}" {% if u == 'ips' or u == 'ip_nueva' or u == 'ip_editar' %}class="activo"{% endif %}>Lista blanca de IPs</a>
     {% endif %}
+    <a href="{% url 'acerca_de' %}" {% if u == 'acerca_de' %}class="activo"{% endif %}>Acerca de</a>
     <div class="usuario">
       {{ user.nombre_completo }}<br><span style="color:#9fb0bf">{{ user.get_rol_display }}</span><br>
       <a href="{% url 'cambiar_clave' %}" style="padding:6px 0">Cambiar contraseña</a>
@@ -47,6 +49,7 @@
   <main class="contenido">
     {% include 'trefilado/_mensajes.html' %}
     {% block contenido %}{% endblock %}
+    <footer class="pie-app">Aceros AZA · Monitoreo de trefilado · Versión {{ app_version }} · {{ app_author }}</footer>
   </main>
 </div>
 {% endwith %}
@@ -66,9 +69,10 @@
     <section class="acceso-form">
       <div class="solo">
         {% include 'trefilado/_mensajes.html' %}
+        {% block contenido %}{% endblock %}
         {% block publico %}{% endblock %}
       </div>
-      <footer class="pie-acceso">© Aceros AZA · Acero Sostenible · Uso exclusivo de personal autorizado</footer>
+      <footer class="pie-acceso">© Aceros AZA · Acero Sostenible · Uso exclusivo de personal autorizado<br>Versión {{ app_version }} · {{ app_author }} · <a href="{% url 'acerca_de' %}">Acerca de</a></footer>
     </section>
   </div>
 {% endif %}

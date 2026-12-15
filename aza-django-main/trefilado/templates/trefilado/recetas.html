@@ -4,9 +4,11 @@
 <h2>Gestión de recetas</h2>
 <p><a class="boton" href="{% url 'receta_nueva' %}">+ Crear receta</a></p>
 <table>
-  <tr><th>Nombre</th><th>Espesor (mm)</th><th>Materialidad</th><th>Tolerancia del ángulo</th><th>Estado</th><th></th></tr>
+  <tr><th>Nombre</th><th>Espesor (mm)</th><th>Acero / material</th><th>Rendimiento de palanquilla</th><th>Ángulo ideal</th><th>Rango de evaluación</th><th>Estado</th><th></th></tr>
   {% for r in recetas %}
   <tr><td>{{ r.nombre }}</td><td>{{ r.espesor|floatformat:2 }}</td><td>{{ r.materialidad }}</td>
+    <td>{{ r.rendimiento_palanquilla|default_if_none:"Sin dato" }}</td>
+    <td>{% if r.angulo_ideal is not None %}{{ r.angulo_ideal|floatformat:2 }}°{% else %}Sin definir{% endif %}</td>
     <td>{{ r.limite_min|floatformat:2 }}° – {{ r.limite_max|floatformat:2 }}°</td>
     <td>{% if r.vigente %}Vigente (activa){% else %}No vigente{% endif %}</td>
     <td class="acciones">
@@ -15,6 +17,6 @@
         {% csrf_token %}<button class="peligro chico" type="submit">Eliminar</button>
       </form>
     </td></tr>
-  {% empty %}<tr><td colspan="6">No hay recetas.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="8">No hay recetas.</td></tr>{% endfor %}
 </table>
 {% endblock %}

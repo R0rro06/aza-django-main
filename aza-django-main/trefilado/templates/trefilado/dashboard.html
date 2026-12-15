@@ -3,10 +3,17 @@
 {% block contenido %}
 <h2>Métricas reales de captura</h2>
 <p>Resultados originales de los archivos consolidados. Una captura sin ángulo se muestra como tal, sin clasificarla como aprobada o rechazada.</p>
-<form method="get" class="filtros">
+<form method="get" class="filtros" id="filtros-metricas">
   {% for field in form %}<div class="campo"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>{% endfor %}
   <button type="submit">Consultar</button>
   <a class="boton sec" href="{% url 'dashboard' %}">Limpiar</a>
 </form>
-{% include 'trefilado/_dashboard_contenido.html' %}
+<div id="contenido-metricas" data-url="{% url 'dashboard' %}" data-form="#filtros-metricas" data-intervalo="30">
+  {% include 'trefilado/_dashboard_contenido.html' %}
+</div>
+{% if user.rol == 'SUPERVISOR' %}
+<div id="alertas-acceso" data-url="{% url 'dashboard' %}?seguridad=1" data-intervalo="10">
+  {% include 'trefilado/_supervisor_alertas.html' %}
+</div>
+{% endif %}
 {% endblock %}

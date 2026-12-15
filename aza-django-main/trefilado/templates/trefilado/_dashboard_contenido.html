@@ -33,6 +33,7 @@
     <line x1="{{ svg.x0 }}" y1="{{ svg.y_sup }}" x2="{{ svg.x0 }}" y2="{{ svg.y_inf }}" stroke="#98a5b0"/>
     <text x="4" y="{{ svg.y_sup }}" font-size="10" fill="#5b6770">{{ svg.eje_sup }}</text>
     <text x="4" y="{{ svg.y_inf }}" font-size="10" fill="#5b6770">{{ svg.eje_inf }}</text>
+    {% if svg.y_objetivo %}<line x1="{{ svg.x0 }}" y1="{{ svg.y_objetivo }}" x2="{{ svg.x1 }}" y2="{{ svg.y_objetivo }}" stroke="#82BA26" stroke-dasharray="6 4"/><text x="{{ svg.x0 }}" y="{{ svg.y_objetivo }}" font-size="10" fill="#4F7A0F">Objetivo {{ svg.txt_objetivo }}°</text>{% endif %}
     <polyline points="{{ svg.puntos }}" fill="none" stroke="#1f4e79" stroke-width="2"/>
     {% for cx, cy in svg.circulos %}<circle cx="{{ cx }}" cy="{{ cy }}" r="3" fill="#1f4e79"/>{% endfor %}
   </svg>

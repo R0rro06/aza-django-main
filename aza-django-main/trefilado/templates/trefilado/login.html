@@ -3,6 +3,7 @@
 {% block publico %}
 <h2>Iniciar sesión</h2>
 <p class="gris">Sistema web de monitoreo y trazabilidad del trefilado</p>
+<p class="captcha-pregunta">Verificación de seguridad: <strong>{{ captcha_pregunta }}</strong></p>
 <form method="post">{% csrf_token %}
   {% include 'trefilado/_form.html' %}
   <button type="submit">Ingresar</button>

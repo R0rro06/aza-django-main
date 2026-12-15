@@ -97,6 +97,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "trefilado.context_processors.site_metadata",
             ],
         },
     },
@@ -205,6 +206,8 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 MEDIA_ROOT = BASE_DIR / "media"
+APP_VERSION = os.environ.get("APP_VERSION", "1.0.0")
+APP_AUTHOR = os.environ.get("APP_AUTHOR", "Equipo de desarrollo")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

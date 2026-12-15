@@ -1,3 +1,42 @@
+{% if ultima_captura %}
+<section class="tarjeta captura-operativa">
+  <h3>Última captura analizada</h3>
+  <p class="pie-tabla">La vista se actualiza cuando ingresa una captura nueva. Sirve de apoyo al operador y no modifica el proceso.</p>
+  <div class="vista-dual">
+    <div class="captura-visual">
+      {% if ultima_captura.imagen_diagnostico %}
+      <a href="{% url 'metrica_diagnostico' ultima_captura.pk %}" target="_blank" rel="noopener">
+        <img src="{% url 'metrica_diagnostico' ultima_captura.pk %}" alt="Imagen del análisis del alambrón, Trigger {{ ultima_captura.trigger }}">
+      </a>
+      {% else %}
+      <div class="imagen-pendiente">Imagen de diagnóstico pendiente de importar desde el archivo de resultados.</div>
+      {% endif %}
+    </div>
+    <div class="datos-captura">
+      <p class="codigo-batch">{{ ultima_captura.codigo_informativo }}</p>
+      <p><strong>Ángulo de salida</strong><br><span class="angulo-destacado">{% if ultima_captura.exit_angle_deg is not None %}{{ ultima_captura.exit_angle_deg|floatformat:2 }}°{% else %}Sin medición{% endif %}</span></p>
+      <p>Fecha y hora: {{ ultima_captura.fecha_hora|date:"d-m-Y H:i:s" }}</p>
+    <p>Batch / trigger: {{ ultima_captura.trigger }} · Lote: {{ ultima_captura.lote.codigo_informativo|default:"Sin asociar" }}</p>
+      <p>Receta: {{ receta_captura.nombre|default:"Sin asociar" }} · Material: {{ receta_captura.materialidad|default:"Sin dato" }}</p>
+      <p>Operador: {{ ultima_captura.operador.nombre_completo|default:"Sin asignar" }} · Confianza: {{ ultima_captura.angle_confidence }}</p>
+      {% if grafico_captura %}
+      <h4>Tendencia del ángulo</h4>
+      <svg class="grafico-angulo" viewBox="0 0 {{ grafico_captura.ancho }} {{ grafico_captura.alto }}" role="img" aria-label="Gráfico de tendencia del ángulo de salida">
+        <line x1="{{ grafico_captura.x0 }}" y1="{{ grafico_captura.y_inf }}" x2="{{ grafico_captura.x1 }}" y2="{{ grafico_captura.y_inf }}" stroke="#98a5b0"/>
+        <line x1="{{ grafico_captura.x0 }}" y1="{{ grafico_captura.y_sup }}" x2="{{ grafico_captura.x0 }}" y2="{{ grafico_captura.y_inf }}" stroke="#98a5b0"/>
+        <text x="4" y="{{ grafico_captura.y_sup }}" font-size="10">{{ grafico_captura.eje_sup }}°</text>
+        <text x="4" y="{{ grafico_captura.y_inf }}" font-size="10">{{ grafico_captura.eje_inf }}°</text>
+        {% if grafico_captura.y_objetivo %}<line x1="{{ grafico_captura.x0 }}" y1="{{ grafico_captura.y_objetivo }}" x2="{{ grafico_captura.x1 }}" y2="{{ grafico_captura.y_objetivo }}" stroke="#82BA26" stroke-dasharray="6 4"/><text x="{{ grafico_captura.x0 }}" y="{{ grafico_captura.y_objetivo }}" font-size="10" fill="#4F7A0F">Objetivo {{ grafico_captura.txt_objetivo }}°</text>{% endif %}
+        <polyline points="{{ grafico_captura.puntos }}" fill="none" stroke="#00509F" stroke-width="3"/>
+        {% for cx, cy in grafico_captura.circulos %}<circle cx="{{ cx }}" cy="{{ cy }}" r="3" fill="#00509F"/>{% endfor %}
+      </svg>
+      {% else %}<p>Sin valores de ángulo para graficar.</p>{% endif %}
+    </div>
+  </div>
+  <p><a href="{% url 'metrica_detalle' ultima_captura.pk %}">Ver datos originales de la captura</a></p>
+</section>
+{% endif %}
+
 {% if ultima %}
 <div class="tarjeta">
   <h3>Inspecci&oacute;n m&aacute;s reciente &middot; {{ ultima.get_estado_display }}</h3>

@@ -37,7 +37,8 @@ from .models import (
 )
 from .services import (
     PARAM_DEFAULTS, asegurar_parametros, cambiar_clave, clasificar, ejecutar_respaldo, enviar_correo,
-    get_param, ip_en_lista_blanca, login_bloqueado, obtener_ip, registrar_auditoria, registrar_fallo_login,
+    get_param, ip_en_lista_blanca, login_bloqueado, login_ip_bloqueada, obtener_ip,
+    registrar_auditoria, registrar_fallo_login,
 )
 
 OP = Usuario.Rol.OPERADOR
@@ -55,6 +56,10 @@ def home(request):
     return redirect(destinos.get(request.user.rol, "login"))
 
 
+def acerca_de(request):
+    return render(request, "trefilado/acerca_de.html")
+
+
 def _finalizar_login(request, usuario, ip):
     login(request, usuario)
     request.session["auth_version"] = str(usuario.version_seguridad)
@@ -70,14 +75,40 @@ def _finalizar_login(request, usuario, ip):
     return redirect("home")
 
 
+def _nueva_pregunta_captcha(request):
+    a, b = secrets.randbelow(9) + 1, secrets.randbelow(9) + 1
+    request.session["login_captcha_answer"] = str(a + b)
+    return f"{a} + {b} = ?"
+
+
+def _mostrar_login(request, form):
+    return render(request, "trefilado/login.html", {
+        "form": form,
+        "captcha_pregunta": _nueva_pregunta_captcha(request),
+    })
+
+
 def login_view(request):
     if request.user.is_authenticated:
         return redirect("home")
     form = LoginForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST":
+        if not form.is_valid():
+            return _mostrar_login(request, form)
+
         username = form.cleaned_data["username"].strip()
         password = form.cleaned_data["password"]
         ip = obtener_ip(request)
+        respuesta = form.cleaned_data["captcha_respuesta"].strip()
+        esperado = request.session.pop("login_captcha_answer", None)
+        if not esperado or not secrets.compare_digest(respuesta, esperado):
+            registrar_fallo_login(username, ip, "captcha")
+            messages.error(request, "La verificación CAPTCHA no es correcta. Intente nuevamente.")
+            return _mostrar_login(request, form)
+
+        if login_ip_bloqueada(ip):
+            messages.error(request, "Se alcanzó el límite temporal de intentos desde esta dirección IP. Intente más tarde.")
+            return _mostrar_login(request, form)
 
         if login_bloqueado(username):
             IntentoLogin.objects.create(username=username, ip=ip, exitoso=False, motivo="bloqueado")
@@ -85,27 +116,27 @@ def login_view(request):
                 request,
                 f"Acceso bloqueado temporalmente por intentos fallidos. Intente de nuevo en {get_param('login_bloqueo_min')} minutos.",
             )
-            return render(request, "trefilado/login.html", {"form": form})
+            return _mostrar_login(request, form)
 
         candidato = Usuario.objects.filter(username=username).first()
         if candidato and not candidato.is_active and candidato.check_password(password):
             IntentoLogin.objects.create(username=username, ip=ip, exitoso=False, motivo="desactivado")
             messages.error(request, "Su usuario está desactivado. Contacte al Administrador.")
-            return render(request, "trefilado/login.html", {"form": form})
+            return _mostrar_login(request, form)
 
         usuario = authenticate(request, username=username, password=password)
         if usuario is None:
             registrar_fallo_login(username, ip, "credenciales")
             messages.error(request, "Usuario o contraseña incorrectos.")
-            return render(request, "trefilado/login.html", {"form": form})
+            return _mostrar_login(request, form)
 
         if usuario.rol == OP and not ip_en_lista_blanca(ip):
             IntentoLogin.objects.create(username=username, ip=ip, exitoso=False, motivo="ip_no_autorizada")
             messages.error(request, "Acceso no permitido desde esta dirección IP. Los Operadores solo pueden ingresar desde la red de la planta.")
-            return render(request, "trefilado/login.html", {"form": form})
+            return _mostrar_login(request, form)
 
         return _finalizar_login(request, usuario, ip)
-    return render(request, "trefilado/login.html", {"form": form})
+    return _mostrar_login(request, form)
 
 
 
@@ -263,9 +294,23 @@ def panel(request):
         Inspeccion.objects.select_related("lote", "receta", "operador")
         .prefetch_related("alertas")[:8]
     )
+    ultima_captura = MetricaCaptura.objects.select_related("lote", "receta").first()
+    valores_angulo = list(
+        MetricaCaptura.objects.filter(exit_angle_deg__isnull=False)
+        .order_by("-fecha_hora").values_list("exit_angle_deg", flat=True)[:40]
+    )[::-1]
+    receta_captura = ultima_captura.receta if ultima_captura else None
+    if ultima_captura and receta_captura is None and ultima_captura.lote_id:
+        receta_captura = ultima_captura.lote.receta
     ctx = {
         "ultima": inspecciones[0] if inspecciones else None,
         "inspecciones": inspecciones,
+        "ultima_captura": ultima_captura,
+        "grafico_captura": _svg_tendencia(
+            valores_angulo,
+            objetivo=receta_captura.angulo_ideal if receta_captura else None,
+        ),
+        "receta_captura": receta_captura,
         "intervalo": 2,
     }
     if request.GET.get("parcial"):
@@ -357,7 +402,7 @@ def _aplicar_fechas(qs, form, campo):
 @rol_requerido(SUP, ADM)
 def historial(request):
     form = HistorialFiltroForm(request.GET or None)
-    qs = MetricaCaptura.objects.all()
+    qs = MetricaCaptura.objects.select_related("lote", "receta", "operador")
     if form.is_bound:
         if form.is_valid():
             qs = _aplicar_fechas(qs, form, "fecha_hora")
@@ -517,15 +562,20 @@ def historial(request):
             resp.write("\ufeff")
             w = csv.writer(resp, delimiter=";")
             w.writerow([
-                "Archivo origen", "Fecha/hora", "Trigger", "Escena", "Frames", "Fondo medio",
+                "Código de trazabilidad", "Archivo origen", "Fecha/hora", "Trigger", "Lote", "Receta", "Operador",
+                "Escena", "Frames", "Fondo medio",
                 "Primer frame de salida", "Confianza salida", "Centro X", "Centro Y", "Radio",
                 "Método círculo", "Frames soporte", "Frame ángulo", "Ángulo salida (°)",
                 "Confianza ángulo", "Ruta diagnóstico original",
             ])
             for i in qs.iterator():
                 w.writerow([
-                    i.archivo_origen, timezone.localtime(i.fecha_hora).strftime("%d-%m-%Y %H:%M:%S"),
-                    i.trigger, i.scene, i.total_frames, i.mean_background,
+                    i.codigo_informativo, i.archivo_origen,
+                    timezone.localtime(i.fecha_hora).strftime("%d-%m-%Y %H:%M:%S"),
+                    i.trigger, i.lote.identificador if i.lote_id else "Sin lote",
+                    i.receta.nombre if i.receta_id else "Sin receta",
+                    i.operador.nombre_completo() if i.operador_id else "Sin operador",
+                    i.scene, i.total_frames, i.mean_background,
                     i.first_exit_frame, i.exit_confidence, i.circle_cx, i.circle_cy,
                     i.circle_radius, i.circle_method, i.circle_support_frames,
                     i.angle_frame, i.exit_angle_deg, i.angle_confidence, i.diagnostic_path,
@@ -575,12 +625,22 @@ def metrica_detalle(request, pk):
     })
 
 
-def _svg_tendencia(valores, lim_min=None, lim_max=None):
+@rol_requerido(OP, SUP, ADM)
+def metrica_diagnostico(request, pk):
+    metrica = get_object_or_404(MetricaCaptura, pk=pk)
+    if not metrica.imagen_diagnostico:
+        raise Http404("Esta captura no tiene una imagen de diagnóstico importada.")
+    return FileResponse(metrica.imagen_diagnostico.open("rb"), content_type="image/png")
+
+
+def _svg_tendencia(valores, lim_min=None, lim_max=None, objetivo=None):
     """Genera los datos de un gráfico de líneas SVG simple (todo como texto)."""
     if not valores:
         return None
     ancho, alto, margen = 640, 220, 30
     candidatos = list(valores)
+    if objetivo is not None:
+        candidatos.append(objetivo)
     if lim_min is not None and lim_max is not None:
         candidatos += [lim_min, lim_max]
     vmin, vmax = min(candidatos), max(candidatos)
@@ -603,8 +663,10 @@ def _svg_tendencia(valores, lim_min=None, lim_max=None):
         "circulos": [(f"{px(i):.1f}", f"{py(v):.1f}") for i, v in enumerate(valores)] if n <= 40 else [],
         "y_min": f"{py(lim_min):.1f}" if lim_min is not None else None,
         "y_max": f"{py(lim_max):.1f}" if lim_max is not None else None,
+        "y_objetivo": f"{py(objetivo):.1f}" if objetivo is not None else None,
         "x0": str(margen), "x1": str(ancho - margen),
         "txt_min": f"{lim_min:.2f}" if lim_min is not None else "", "txt_max": f"{lim_max:.2f}" if lim_max is not None else "",
+        "txt_objetivo": f"{objetivo:.2f}" if objetivo is not None else "",
         "eje_sup": f"{vmax:.2f}", "eje_inf": f"{vmin:.2f}", "y_inf": str(alto - margen), "y_sup": str(margen),
     }
 
@@ -643,9 +705,93 @@ def dashboard(request):
         "confianzas": qs.values("angle_confidence").annotate(n=Count("id")).order_by("-n", "angle_confidence"),
         "ahora": timezone.localtime(),
     }
+    if request.user.rol == SUP:
+        ctx["alertas_acceso"] = _alertas_acceso()
+        if request.GET.get("seguridad") == "1":
+            return render(request, "trefilado/_supervisor_alertas.html", ctx)
     if request.GET.get("parcial"):
         return render(request, "trefilado/_dashboard_contenido.html", ctx)
     return render(request, "trefilado/dashboard.html", ctx)
+
+
+def _alertas_acceso():
+    desde = timezone.now() - timedelta(days=1)
+    eventos = IntentoLogin.objects.filter(
+        exitoso=False, fecha_hora__gte=desde,
+    ).order_by("-fecha_hora")[:250]
+    grupos = {}
+    for intento in eventos:
+        clave = intento.username.casefold()
+        grupo = grupos.setdefault(clave, {
+            "usuario": intento.username,
+            "ip": intento.ip,
+            "fecha": intento.fecha_hora,
+            "cantidad": 0,
+            "bloqueado": False,
+        })
+        grupo["cantidad"] += 1
+        grupo["bloqueado"] |= intento.motivo in ("bloqueo_activado", "login_ip_bloqueo", "bloqueado")
+    return sorted(
+        (g for g in grupos.values() if g["cantidad"] >= 2 or g["bloqueado"]),
+        key=lambda g: g["fecha"], reverse=True,
+    )[:10]
+
+
+@rol_requerido(SUP)
+def operadores_seguridad(request):
+    filas = []
+    for usuario in Usuario.objects.filter(rol=OP).order_by("username"):
+        ultimo_ip = IntentoLogin.objects.filter(
+            username=usuario.username,
+            motivo__in=["credenciales", "captcha", "bloqueo_activado", "bloqueado"],
+        ).exclude(ip__isnull=True).order_by("-fecha_hora").values_list("ip", flat=True).first()
+        filas.append({
+            "usuario": usuario,
+            "bloqueado": login_bloqueado(usuario.username) or login_ip_bloqueada(ultimo_ip),
+        })
+    return render(request, "trefilado/operadores_seguridad.html", {"filas": filas})
+
+
+@rol_requerido(SUP)
+@require_POST
+def operador_desbloquear(request, pk):
+    operador = get_object_or_404(Usuario, pk=pk, rol=OP)
+    estaba_activo = operador.is_active
+    ultimo_ip = IntentoLogin.objects.filter(
+        username=operador.username,
+        motivo__in=["credenciales", "captcha", "bloqueo_activado", "bloqueado"],
+    ).exclude(ip__isnull=True).order_by("-fecha_hora").values_list("ip", flat=True).first()
+    ip_bloqueada = login_ip_bloqueada(ultimo_ip)
+    if not estaba_activo or login_bloqueado(operador.username) or ip_bloqueada:
+        anterior = "activo" if estaba_activo else "desactivado"
+        operador.is_active = True
+        operador.acceso_desbloqueado_en = timezone.now()
+        operador.version_seguridad = uuid.uuid4()
+        operador.save(update_fields=["is_active", "acceso_desbloqueado_en", "version_seguridad"])
+        IntentoLogin.objects.create(
+            username=operador.username,
+            ip=obtener_ip(request),
+            exitoso=True,
+            motivo="desbloqueo_supervisor",
+        )
+        if ultimo_ip and ip_bloqueada:
+            IntentoLogin.objects.create(
+                username=operador.username,
+                ip=ultimo_ip,
+                exitoso=True,
+                motivo="login_ip_desbloqueo",
+            )
+        registrar_auditoria(
+            request.user,
+            "OPERADOR_HABILITADO_SUPERVISOR",
+            f"Operador {operador.username}",
+            anterior=anterior,
+            nuevo="activo y desbloqueado",
+        )
+        messages.success(request, f"Acceso de {operador.nombre_completo()} habilitado.")
+    else:
+        messages.info(request, "El operador ya está activo y no tiene un bloqueo vigente.")
+    return redirect("operadores_seguridad")
 
 
 @rol_requerido(SUP)
@@ -830,7 +976,10 @@ def recetas(request):
 
 
 def _txt_receta(r):
-    return f"espesor={r.espesor}, material={r.materialidad}, min={r.limite_min}, max={r.limite_max}, vigente={r.vigente}"
+    return (
+        f"espesor={r.espesor}, material={r.materialidad}, rendimiento_palanquilla={r.rendimiento_palanquilla}, "
+        f"angulo_ideal={r.angulo_ideal}, min={r.limite_min}, max={r.limite_max}, vigente={r.vigente}"
+    )
 
 
 @rol_requerido(ADM)

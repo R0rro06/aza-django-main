@@ -1,0 +1,24 @@
+{% extends 'trefilado/base.html' %}
+{% block titulo %}Habilitar operadores{% endblock %}
+{% block contenido %}
+<h2>Habilitación rápida de operadores</h2>
+<p>El Supervisor puede reactivar una cuenta de Operador o levantar su bloqueo temporal. Cada acción queda registrada en auditoría.</p>
+<table>
+  <tr><th>Usuario</th><th>Operador</th><th>Estado de cuenta</th><th>Bloqueo temporal</th><th>Acción</th></tr>
+  {% for fila in filas %}
+  <tr>
+    <td>{{ fila.usuario.username }}</td>
+    <td>{{ fila.usuario.nombre_completo }}</td>
+    <td>{% if fila.usuario.is_active %}Activo{% else %}Desactivado{% endif %}</td>
+    <td>{% if fila.bloqueado %}Bloqueado{% else %}Sin bloqueo vigente{% endif %}</td>
+    <td>
+      {% if not fila.usuario.is_active or fila.bloqueado %}
+      <form method="post" action="{% url 'operador_desbloquear' fila.usuario.pk %}">{% csrf_token %}
+        <button class="chico" type="submit">Habilitar acceso</button>
+      </form>
+      {% else %}—{% endif %}
+    </td>
+  </tr>
+  {% empty %}<tr><td colspan="5">No hay operadores registrados.</td></tr>{% endfor %}
+</table>
+{% endblock %}

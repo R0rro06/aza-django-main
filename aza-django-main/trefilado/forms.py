@@ -16,6 +16,7 @@ def fecha_widget():
 class LoginForm(forms.Form):
     username = forms.CharField(label="Usuario", max_length=150)
     password = forms.CharField(label="Contraseña", widget=forms.PasswordInput)
+    captcha_respuesta = forms.CharField(label="Verificación CAPTCHA", max_length=3)
 
 
 class RecuperarForm(forms.Form):
@@ -86,8 +87,21 @@ class UsuarioForm(forms.ModelForm):
 class RecetaForm(forms.ModelForm):
     class Meta:
         model = Receta
-        fields = ["nombre", "espesor", "materialidad", "limite_min", "limite_max", "vigente"]
-        labels = {"nombre": "Nombre de la receta", "materialidad": "Materialidad", "vigente": "Vigente (disponible en planta)"}
+        fields = [
+            "nombre", "espesor", "materialidad", "rendimiento_palanquilla", "angulo_ideal",
+            "limite_min", "limite_max", "vigente",
+        ]
+        labels = {
+            "nombre": "Nombre de la receta",
+            "materialidad": "Tipo de acero / material",
+            "rendimiento_palanquilla": "Rendimiento de palanquilla",
+            "angulo_ideal": "Ángulo ideal de salida (°)",
+            "vigente": "Vigente (disponible en planta)",
+        }
+        help_texts = {
+            "rendimiento_palanquilla": "Dato productivo de referencia, según la unidad que use la planta.",
+            "angulo_ideal": "Valor de referencia para el operador; no modifica automáticamente el proceso.",
+        }
 
     def clean(self):
         datos = super().clean()
@@ -95,6 +109,10 @@ class RecetaForm(forms.ModelForm):
         for campo, valor in (("limite_min", minimo), ("limite_max", maximo)):
             if valor is not None and not math.isfinite(valor):
                 self.add_error(campo, "El límite debe ser un número finito.")
+        for campo in ("rendimiento_palanquilla", "angulo_ideal"):
+            valor = datos.get(campo)
+            if valor is not None and not math.isfinite(valor):
+                self.add_error(campo, "Debe ser un número finito.")
         if minimo is not None and maximo is not None and minimo >= maximo:
             raise forms.ValidationError("El límite mínimo debe ser menor que el límite máximo.")
         if self.instance.pk and self.instance.vigente and datos.get("vigente") is False:

@@ -25,6 +25,7 @@ class Usuario(AbstractUser):
     rol = models.CharField(max_length=20, choices=Rol.choices, default=Rol.OPERADOR)
     fecha_cambio_clave = models.DateTimeField(default=timezone.now)
     version_seguridad = models.UUIDField(default=uuid.uuid4, editable=False)
+    acceso_desbloqueado_en = models.DateTimeField(null=True, blank=True)
 
     def nombre_completo(self):
         return self.get_full_name() or self.username
@@ -54,6 +55,8 @@ class Receta(models.Model):
     nombre = models.CharField(max_length=80, unique=True)
     espesor = models.FloatField("Espesor (mm)")
     materialidad = models.CharField(max_length=60)
+    rendimiento_palanquilla = models.FloatField("Rendimiento de palanquilla", null=True, blank=True)
+    angulo_ideal = models.FloatField("Ángulo ideal de salida (°)", null=True, blank=True)
     limite_min = models.FloatField("Límite mínimo del ángulo (°)")
     limite_max = models.FloatField("Límite máximo del ángulo (°)")
     vigente = models.BooleanField(default=True)
@@ -86,6 +89,10 @@ class Lote(models.Model):
 
     def __str__(self):
         return self.identificador
+
+    @property
+    def codigo_informativo(self):
+        return f"LOTE-{self.fecha:%Y%m%d}-{self.turno}-{self.identificador}"
 
 
 class Inspeccion(models.Model):
@@ -158,12 +165,24 @@ class MetricaCaptura(models.Model):
     exit_angle_deg = models.FloatField(null=True, blank=True)
     angle_confidence = models.CharField(max_length=40)
     diagnostic_path = models.TextField(blank=True)
+    imagen_muestra = models.FileField(upload_to="fotogramas/", blank=True)
+    imagen_diagnostico = models.FileField(upload_to="diagnosticos/", blank=True)
 
     class Meta:
         ordering = ["-fecha_hora", "-id"]
 
     def __str__(self):
         return f"Trigger {self.trigger} · {self.fecha_hora:%Y-%m-%d %H:%M:%S}"
+
+    @property
+    def codigo_informativo(self):
+        lote = self.lote
+        receta = self.receta
+        fecha_hora = self.fecha_hora.strftime("%Y%m%d-%H%M")
+        turno = lote.turno if lote else "SIN-TURNO"
+        nombre_receta = receta.nombre.upper().replace(" ", "-") if receta else "SIN-RECETA"
+        identificador_lote = lote.identificador if lote else "SIN-LOTE"
+        return f"{fecha_hora}-{turno}-B{self.trigger}-{nombre_receta}-{identificador_lote}"
 
 
 class Alerta(models.Model):
